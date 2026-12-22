@@ -146,8 +146,7 @@ class _HomePageState extends State<HomePage> {
         backgroundColor: const Color(0xff102b67),
         foregroundColor: Colors.white,
         title: const Text('MY STORE', style: TextStyle(fontWeight: FontWeight.w800)),
-        subtitle: const Text('Project 1 · Test build'),
-      ),
+        
       body: pages[tab],
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
