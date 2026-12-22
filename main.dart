@@ -140,28 +140,29 @@ class _HomePageState extends State<HomePage> {
       SalePage(onChanged: changed, key: ValueKey('s$refresh')),
       CustomersPage(onChanged: changed, key: ValueKey('c$refresh')),
       PaymentsPage(onChanged: changed, key: ValueKey('p$refresh')),
-    ];
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xff102b67),
-        foregroundColor: Colors.white,
-        title: const Text('MY STORE', style: TextStyle(fontWeight: FontWeight.w800)),
-        
-      body: pages[tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Items'),
-          NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Sale'),
-          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Parties'),
-          NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Payments'),
-        ],
-      ),
-    );
-  }
-}
+    
+return Scaffold(
+  appBar: AppBar(
+    backgroundColor: const Color(0xff102b67),
+    foregroundColor: Colors.white,
+    title: const Text(
+      'MY STORE',
+      style: TextStyle(fontWeight: FontWeight.w800),
+    ),
+  ),
+  body: pages[tab],
+  bottomNavigationBar: NavigationBar(
+    selectedIndex: tab,
+    onDestinationSelected: (v) => setState(() => tab = v),
+    destinations: const [
+      NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
+      NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Items'),
+      NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Sale'),
+      NavigationDestination(icon: Icon(Icons.people_outline), label: 'Parties'),
+      NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Payments'),
+    ],
+  ),
+);
 
 class Dashboard extends StatelessWidget {
   const Dashboard({super.key});
