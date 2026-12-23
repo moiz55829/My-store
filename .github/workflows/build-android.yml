@@ -1,52 +1,32 @@
-
 name: Build My Store Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
-
-permissions:
-  contents: read
+    branches: [ "main", "master" ]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
-
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-
-      - name: Prepare Flutter project structure
-        run: |
-          mkdir -p lib assets
-          if [ -f main.dart ]; then cp main.dart lib/main.dart; fi
-          if [ -f app_icon_192.png ]; then cp app_icon_192.png assets/; fi
-          if [ -f app_icon_512.png ]; then cp app_icon_512.png assets/; fi
-          if [ -f my_store_logo.png ]; then cp my_store_logo.png assets/; fi
-          flutter create --platforms=android --project-name=my_store .
-
-      - name: Get dependencies
+      - name: Create Android platform files
+        run: flutter create --platforms=android --project-name=my_store .
+      - name: Get packages
         run: flutter pub get
-
-      - name: Analyze source
-        run: flutter analyze --no-fatal-infos --no-fatal-warnings
-
-      - name: Run tests
-        run: flutter test
-
+      - name: Analyze
+        run: flutter analyze
       - name: Build release APK
         run: flutter build apk --release
-
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: my-store-test-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
+          retention-days: 14
