@@ -1,51 +1,38 @@
-# My Store — Project 1 Master Feature Register
+# Master Feature Register — development milestone 0.3
 
-Status key:
-- **Implemented in source**: code exists in the repository; still needs build and tests.
-- **Foundation added**: database/service foundation exists; user-facing flow is not yet connected.
-- **Pending**: not implemented.
-- **Integration required**: needs hosted service, credentials, or platform integration.
-- **Verification required**: must pass automated and device testing before being called complete.
-
-## Implemented / foundation added in this milestone
-
-| Feature | Status | Notes |
-|---|---|---|
-| My Store / Project 1 identity | Implemented in source | Business label remains editable work-in-progress |
-| Local SQLite database | Implemented in source | Existing v1 tables retained |
-| Item and customer creation | Implemented in source | Existing basic screens |
-| Basic sale invoice | Implemented in source | Existing single-item screen; not full invoice editor |
-| Zero/negative stock must not block billing | Implemented in source | Existing sale path permits negative stock |
-| Privacy-first dashboard | Implemented in source | Shows Project 1, date and low/out-of-stock only |
-| Expanded database schema | Foundation added | Suppliers, invoice headers/lines, ledgers, expenses, rate history, audit, staff, sync outbox, receipts and license records |
-| Transactional invoice posting service | Foundation added | Sale, purchase, sale return, purchase return and quotation types; A–Z line ordering; stock/ledger posting |
-| Payment receipt posting service | Foundation added | Creates receipt and customer/supplier ledger entries with audit record |
-| App settings seed | Foundation added | Business name Project 1, PKR, English default |
-| Existing GitHub Actions Android workflow | Included | Not run/verified in this milestone |
-
-## Pending user-facing modules and integrations
+Status key: Implemented in source (not yet runtime-verified), Pending, Needs integration.
 
 | Feature | Status |
 |---|---|
-| Full multi-line invoice UI and invoice numbering/editor | Pending |
-| Purchase, sale return, purchase return and quotation screens | Pending |
-| Invoice edit, void, reversal and permission-aware audit UI | Pending |
-| Customer and supplier screens with complete date-wise ledgers | Pending |
-| Party-specific previous rate shown while billing | Pending |
-| Purchase costs, stock valuation and reliable gross-profit accounting | Pending |
-| Cashbook, expenses, supplier payments and financial reports | Pending |
-| Payment receipt PDF and WhatsApp sharing | Integration required |
-| A4, 58mm and 80mm print layouts | Pending |
-| English / Urdu / bilingual invoice with proper RTL PDF rendering | Pending |
-| Owner PIN setup, secure hash, recovery and staff roles | Pending |
-| Enforced permissions and audit review screen | Pending |
-| Cloud database, tenant isolation and live 3-device sync | Integration required |
-| Encrypted backup, restore and device replacement workflow | Pending |
-| Subscription/trial/grace-period enforcement and super-admin dashboard | Integration required |
-| AI business intelligence and smart automation | Integration required |
-| Android and Windows responsive layouts | Pending |
-| Automated tests, migration tests and end-to-end verification | Pending |
+| My Store / Project 1 identity | Implemented in source |
+| Local SQLite database | Implemented in source; migration needs runtime verification |
+| Item creation and opening stock movement | Implemented in source |
+| Customer / party creation | Implemented in source |
+| Basic sale invoice | Implemented in source; single item only |
+| Zero / negative stock sale | Implemented in source; runtime test pending |
+| Cash / credit handling | Implemented in source |
+| Party ledger for sale due and payment | Implemented in source; runtime test pending |
+| Advance / overpayment retained as negative party balance | Implemented in source; runtime test pending |
+| Stock movement history | Implemented in source for opening stock and sales |
+| Basic audit log | Implemented in source; not tamper-proof and no staff identity yet |
+| Privacy-safe dashboard (logo/date/low stock only) | Implemented in source |
+| Purchase / purchase return / sale return | Pending |
+| Multi-line invoice editor and edit/void reversals | Pending |
+| Supplier ledger and purchase intelligence | Pending |
+| Payment allocation, printable receipts and WhatsApp PDF | Pending |
+| Full double-entry accounting, cashbook, expenses and profit | Pending |
+| English / Urdu / bilingual invoices with RTL | Pending |
+| Basic sale-invoice PDF/print path with 58mm, 80mm, A4 and half-A4 page formats; saved named print profiles, font-size and logo controls | Implemented in source; compile and physical-printer verification pending |
+| Urdu RTL print rendering, multi-line invoices, payment slips, shop/customer copies, print-preview refinements and printer discovery | Pending |
+| Owner PIN, recovery and staff permissions | Pending |
+| Cloud backend, encrypted backup and multi-device sync | Pending |
+| Google sign-in, subscriptions and admin panel | Pending |
+| AI business intelligence and automation | Pending |
+| Advanced reports and analytics | Pending |
+| Android build | Workflow included; must be run and verified |
+| Windows EXE | Pending |
 
-## Important
+**Verification note:** Flutter/Dart are not installed in the current build environment. Source-level changes have been made, but compile, migration, accounting and device tests have not been completed. Do not use this milestone for real business transactions.
 
-A database table or service class is not the same as a finished user-facing feature. Do not mark any item complete until it is connected to the UI, its accounting effects are tested, and relevant platform behavior is verified. Cloud sync, WhatsApp delivery, subscription billing and hosted AI require external services and configuration. The current app remains a development prototype; do not use it for live business accounting.
+
+**Printing scope note:** This milestone adds a first English-only print path for the current one-item sale record. The system print dialog handles printer selection. Named settings are stored locally by profile label; this is not automatic printer discovery. Thermal output dimensions and paper-feed/cut behaviour still require testing on real 58mm and 80mm devices. No Urdu RTL support is claimed yet.
