@@ -1,0 +1,457 @@
+import 'package:flutter/material.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:path/path.dart' as p;
+import 'package:intl/intl.dart';
+import 'invoice_printing.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await StoreDb.instance.init();
+  runApp(const MyStoreApp());
+}
+
+
+class StoreDb {
+  StoreDb._();
+  static final instance = StoreDb._();
+  late Database db;
+
+  Future<void> init() async {
+    final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
+    db = await openDatabase(path, version: 2,
+      onCreate: (d, v) async {
+        await d.execute('''CREATE TABLE items(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL, rate REAL NOT NULL DEFAULT 0,
+          stock REAL NOT NULL DEFAULT 0)''');
+        await d.execute('''CREATE TABLE customers(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE, balance REAL NOT NULL DEFAULT 0)''');
+        await d.execute('''CREATE TABLE invoices(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          number TEXT NOT NULL UNIQUE, customer TEXT NOT NULL, item TEXT NOT NULL,
+          qty REAL NOT NULL, rate REAL NOT NULL, total REAL NOT NULL,
+          paid REAL NOT NULL, due REAL NOT NULL, paymentType TEXT NOT NULL,
+          createdAt TEXT NOT NULL)''');
+        await d.execute('''CREATE TABLE payments(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          receiptNo TEXT, customer TEXT NOT NULL, amount REAL NOT NULL,
+          method TEXT NOT NULL, note TEXT, createdAt TEXT NOT NULL)''');
+        await _createAccountingTables(d);
+      },
+      onUpgrade: (d, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await d.execute('ALTER TABLE invoices RENAME TO invoices_old');
+          await d.execute('''CREATE TABLE invoices(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            number TEXT NOT NULL UNIQUE, customer TEXT NOT NULL, item TEXT NOT NULL,
+            qty REAL NOT NULL, rate REAL NOT NULL, total REAL NOT NULL,
+            paid REAL NOT NULL, due REAL NOT NULL, paymentType TEXT NOT NULL,
+            createdAt TEXT NOT NULL)''');
+          await d.execute('''INSERT INTO invoices
+            (id,number,customer,item,qty,rate,total,paid,due,paymentType,createdAt)
+            SELECT id,number,customer,item,qty,rate,total,paid,due,paymentType,createdAt
+            FROM invoices_old''');
+          await d.execute('DROP TABLE invoices_old');
+          await d.execute('ALTER TABLE payments ADD COLUMN receiptNo TEXT');
+          await _createAccountingTables(d);
+          final items = await d.query('items');
+          for (final item in items) {
+            await d.insert('stock_movements', {
+              'itemId': item['id'], 'itemName': item['name'],
+              'qtyDelta': item['stock'], 'reason': 'Opening balance migration',
+              'createdAt': DateTime.now().toIso8601String(),
+            });
+          }
+          final customers = await d.query('customers');
+          for (final customer in customers) {
+            final balance = (customer['balance'] as num?)?.toDouble() ?? 0;
+            if (balance != 0) {
+              await d.insert('party_ledger', {
+                'partyName': customer['name'], 'amount': balance,
+                'entryType': 'Opening balance migration',
+                'createdAt': DateTime.now().toIso8601String(),
+              });
+            }
+          }
+        }
+      });
+  }
+
+  static Future<void> _createAccountingTables(DatabaseExecutor d) async {
+    await d.execute('''CREATE TABLE IF NOT EXISTS party_ledger(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, partyName TEXT NOT NULL,
+      amount REAL NOT NULL, entryType TEXT NOT NULL, reference TEXT,
+      createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS stock_movements(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, itemId INTEGER,
+      itemName TEXT NOT NULL, qtyDelta REAL NOT NULL, reason TEXT NOT NULL,
+      reference TEXT, createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS audit_logs(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL,
+      details TEXT NOT NULL, createdAt TEXT NOT NULL)''');
+  }
+
+  Future<List<Map<String, Object?>>> rows(String table) =>
+      db.query(table, orderBy: 'id DESC');
+
+  Future<void> _audit(Transaction txn, String action, String details) async {
+    await txn.insert('audit_logs', {'action': action, 'details': details,
+      'createdAt': DateTime.now().toIso8601String()});
+  }
+
+  Future<void> _ensureParty(Transaction txn, String name) async {
+    await txn.insert('customers', {'name': name, 'balance': 0},
+      conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  Future<void> addItem(String name, double rate, double stock) async {
+    if (name.trim().isEmpty || rate < 0 || !rate.isFinite || !stock.isFinite) {
+      throw ArgumentError('Invalid item name, rate or stock.');
+    }
+    await db.transaction((txn) async {
+      final id = await txn.insert('items',
+        {'name': name.trim(), 'rate': rate, 'stock': stock});
+      await txn.insert('stock_movements', {
+        'itemId': id, 'itemName': name.trim(), 'qtyDelta': stock,
+        'reason': 'Opening stock', 'createdAt': DateTime.now().toIso8601String()});
+      await _audit(txn, 'ITEM_CREATED', '$name; rate=$rate; stock=$stock');
+    });
+  }
+
+  Future<void> addCustomer(String name) async {
+    if (name.trim().isEmpty) throw ArgumentError('Customer name is required.');
+    await db.transaction((txn) async {
+      await txn.insert('customers', {'name': name.trim(), 'balance': 0},
+        conflictAlgorithm: ConflictAlgorithm.ignore);
+      await _audit(txn, 'PARTY_CREATED', name.trim());
+    });
+  }
+
+  Future<void> makeSale({
+    required String customer, required String item, required double qty,
+    required double rate, required String paymentType, required double received,
+  }) async {
+    final party = customer.trim().isEmpty ? 'Walk-in Customer' : customer.trim();
+    final itemName = item.trim();
+    if (itemName.isEmpty || qty <= 0 || rate < 0 ||
+        !qty.isFinite || !rate.isFinite || !received.isFinite) {
+      throw ArgumentError('Invalid sale details.');
+    }
+    final total = qty * rate;
+    if (!total.isFinite) throw ArgumentError('Invoice total is invalid.');
+    final paid = paymentType == 'Cash' ? total : received.clamp(0.0, total);
+    final due = total - paid;
+    await db.transaction((txn) async {
+      final count = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT COUNT(*) FROM invoices')) ?? 0;
+      final number = 'MS-${(count + 1).toString().padLeft(5, '0')}';
+      await _ensureParty(txn, party);
+      await txn.insert('invoices', {
+        'number': number, 'customer': party, 'item': itemName, 'qty': qty,
+        'rate': rate, 'total': total, 'paid': paid, 'due': due,
+        'paymentType': paymentType, 'createdAt': DateTime.now().toIso8601String()});
+      final found = await txn.query('items',
+        where: 'lower(name)=?', whereArgs: [itemName.toLowerCase()], limit: 1);
+      if (found.isNotEmpty) {
+        await txn.rawUpdate('UPDATE items SET stock = stock - ? WHERE id = ?',
+          [qty, found.first['id']]);
+        await txn.insert('stock_movements', {
+          'itemId': found.first['id'], 'itemName': itemName, 'qtyDelta': -qty,
+          'reason': 'Sale', 'reference': number,
+          'createdAt': DateTime.now().toIso8601String()});
+      }
+      if (due > 0) {
+        await txn.rawUpdate('UPDATE customers SET balance = balance + ? WHERE name = ?',
+          [due, party]);
+        await txn.insert('party_ledger', {
+          'partyName': party, 'amount': due, 'entryType': 'Sale due',
+          'reference': number, 'createdAt': DateTime.now().toIso8601String()});
+      }
+      await _audit(txn, 'SALE_CREATED',
+        '$number; party=$party; item=$itemName; qty=$qty; total=$total; received=$paid; due=$due');
+    });
+  }
+
+  // Positive balance means the party owes the shop; negative means advance credit.
+  Future<void> receivePayment(String customer, double amount,
+      String method, String note) async {
+    final party = customer.trim();
+    if (party.isEmpty || amount <= 0 || !amount.isFinite) {
+      throw ArgumentError('Customer and a valid positive amount are required.');
+    }
+    await db.transaction((txn) async {
+      await _ensureParty(txn, party);
+      final count = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT COUNT(*) FROM payments')) ?? 0;
+      final receipt = 'RC-${(count + 1).toString().padLeft(5, '0')}';
+      await txn.insert('payments', {
+        'receiptNo': receipt, 'customer': party, 'amount': amount,
+        'method': method, 'note': note,
+        'createdAt': DateTime.now().toIso8601String()});
+      await txn.rawUpdate('UPDATE customers SET balance = balance - ? WHERE name = ?',
+        [amount, party]);
+      await txn.insert('party_ledger', {
+        'partyName': party, 'amount': -amount, 'entryType': 'Payment received',
+        'reference': receipt, 'createdAt': DateTime.now().toIso8601String()});
+      await _audit(txn, 'PAYMENT_RECEIVED',
+        '$receipt; party=$party; amount=$amount; method=$method');
+    });
+  }
+}
+
+class MyStoreApp extends StatelessWidget {
+  const MyStoreApp({super.key});
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'My Store',
+    debugShowCheckedModeBanner: false,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff174a9c)),
+      useMaterial3: true,
+      scaffoldBackgroundColor: const Color(0xfff4f7fc),
+    ),
+    home: const HomePage(),
+  );
+}
+
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  int tab = 0;
+  int refresh = 0;
+  void changed() => setState(() => refresh++);
+  @override
+  Widget build(BuildContext context) {
+    final pages = [
+      Dashboard(key: ValueKey('d$refresh')),
+      ItemsPage(onChanged: changed, key: ValueKey('i$refresh')),
+      SalePage(onChanged: changed, key: ValueKey('s$refresh')),
+      CustomersPage(onChanged: changed, key: ValueKey('c$refresh')),
+      PaymentsPage(onChanged: changed, key: ValueKey('p$refresh')),
+      const PrintSettingsPage(),
+    ];
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xff102b67),
+        foregroundColor: Colors.white,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('MY STORE', style: TextStyle(fontWeight: FontWeight.w800)),
+            Text('Project 1 · Test build', style: TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
+      body: pages[tab],
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (v) => setState(() => tab = v),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
+          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Items'),
+          NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Sale'),
+          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Parties'),
+          NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Payments'),
+        NavigationDestination(icon: Icon(Icons.print_outlined), label: 'Print'),
+        ],
+      ),
+    );
+  }
+}
+
+
+class Dashboard extends StatelessWidget {
+  const Dashboard({super.key});
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: StoreDb.instance.rows('items'),
+    builder: (context, snap) {
+      if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+      final low = snap.data!.where((x) => (x['stock'] as num) <= 5).toList();
+      return ListView(padding: const EdgeInsets.all(18), children: [
+        Center(child: Image.asset('assets/my_store_logo.png', height: 88,
+          errorBuilder: (_, __, ___) => const Text('MY STORE',
+            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)))),
+        const SizedBox(height: 12),
+        Center(child: Text(DateFormat('EEEE, dd MMMM yyyy').format(DateTime.now()),
+          style: const TextStyle(color: Colors.black54))),
+        const SizedBox(height: 24),
+        const Text('Low stock & out of stock',
+          style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        if (low.isEmpty) const Card(child: ListTile(
+          leading: Icon(Icons.check_circle_outline, color: Colors.green),
+          title: Text('No low-stock items')))
+        else ...low.map((x) => Card(child: ListTile(
+          leading: Icon(Icons.warning_amber_rounded,
+            color: (x['stock'] as num) <= 0 ? Colors.red : Colors.orange),
+          title: Text('${x['name']}'),
+          trailing: Text('Stock: ${x['stock']}',
+            style: const TextStyle(fontWeight: FontWeight.bold)))))
+      ]);
+    });
+}
+
+class ItemsPage extends StatefulWidget {
+  final VoidCallback onChanged;
+  const ItemsPage({required this.onChanged, super.key});
+  @override
+  State<ItemsPage> createState() => _ItemsPageState();
+}
+class _ItemsPageState extends State<ItemsPage> {
+  final name = TextEditingController(), rate = TextEditingController(), stock = TextEditingController(text: '0');
+  @override
+  void dispose(){name.dispose();rate.dispose();stock.dispose();super.dispose();}
+  Future<void> add() async {
+    if(name.text.trim().isEmpty) return;
+    await StoreDb.instance.addItem(name.text.trim(), double.tryParse(rate.text)??0, double.tryParse(stock.text)??0);
+    name.clear();rate.clear();stock.text='0';setState((){});widget.onChanged();
+  }
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: StoreDb.instance.rows('items'),
+    builder:(context,s)=>ListView(padding:const EdgeInsets.all(16),children:[
+      const Text('Inventory items',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+      TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),
+      TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Selling rate (PKR)')),
+      TextField(controller:stock,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Opening stock')),
+      FilledButton(onPressed:add,child:const Text('Add item')),
+      const SizedBox(height:12),
+      if(s.hasData) ...s.data!.map((x)=>Card(child:ListTile(
+        title:Text('${x['name']}'),subtitle:Text('Rate: Rs ${x['rate']}'),
+        trailing:Text('Stock: ${x['stock']}',style:TextStyle(color:((x['stock'] as num)<=0)?Colors.red:Colors.green)),
+      )))
+    ]),
+  );
+}
+
+class SalePage extends StatefulWidget {
+  final VoidCallback onChanged;
+  const SalePage({required this.onChanged, super.key});
+  @override
+  State<SalePage> createState()=>_SalePageState();
+}
+class _SalePageState extends State<SalePage>{
+  final customer=TextEditingController(text:'Walk-in Customer'),item=TextEditingController(),qty=TextEditingController(text:'1'),rate=TextEditingController(text:'0'),received=TextEditingController(text:'0');
+  String payment='Cash';String message=''; Map<String, Object?>? savedInvoice;
+  @override
+  void dispose(){customer.dispose();item.dispose();qty.dispose();rate.dispose();received.dispose();super.dispose();}
+  Future<void> save() async {
+    final q=double.tryParse(qty.text)??0,r=double.tryParse(rate.text)??0,rec=double.tryParse(received.text)??0;
+    if(item.text.trim().isEmpty||q<=0){setState(()=>message='Item name aur quantity (zero se zyada) enter karein.');return;}
+    await StoreDb.instance.makeSale(customer:customer.text.trim().isEmpty?'Walk-in Customer':customer.text.trim(),item:item.text.trim(),qty:q,rate:r,paymentType:payment,received:rec);
+    final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
+    setState(() {
+      message = latest.isEmpty ? 'Invoice saved.' : 'Invoice ${latest.first['number']} saved. Print button se receipt nikaal sakte hain.';
+      savedInvoice = latest.isEmpty ? null : latest.first;
+    });
+    widget.onChanged();
+  }
+  @override
+  Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+    const Text('Sale invoice',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+    TextField(controller:customer,decoration:const InputDecoration(labelText:'Customer / Party')),
+    TextField(controller:item,decoration:const InputDecoration(labelText:'Item name')),
+    TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantity')),
+    TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Rate (PKR)')),
+    DropdownButtonFormField<String>(value:payment,decoration:const InputDecoration(labelText:'Payment type'),items:const[
+      DropdownMenuItem(value:'Cash',child:Text('Cash')),
+      DropdownMenuItem(value:'Credit',child:Text('Credit')),
+    ],onChanged:(v)=>setState(()=>payment=v??'Cash')),
+    if(payment=='Credit') TextField(controller:received,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Received amount')),
+    const Padding(padding:EdgeInsets.only(top:8),child:Text('Stock check billing ko block nahi karta — zero stock par bhi invoice save ho sakta hai.',style:TextStyle(color:Colors.green))),
+    FilledButton(onPressed:save,child:const Text('Save sale invoice')),
+    if(message.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(message)),
+    if(savedInvoice != null) FilledButton.tonalIcon(
+      onPressed: () async { final profile = await InvoicePrintProfile.load(); await InvoicePrinter.printSale(invoice: savedInvoice!, profile: profile); },
+      icon: const Icon(Icons.print), label: const Text('Print latest invoice / Save PDF')),
+  ]);
+}
+
+class CustomersPage extends StatefulWidget{
+  final VoidCallback onChanged;const CustomersPage({required this.onChanged,super.key});
+  @override State<CustomersPage> createState()=>_CustomersPageState();
+}
+class _CustomersPageState extends State<CustomersPage>{
+ final name=TextEditingController();
+ Future<void> add()async{if(name.text.trim().isEmpty)return;await StoreDb.instance.addCustomer(name.text.trim());name.clear();setState((){});widget.onChanged();}
+ @override Widget build(BuildContext context)=>FutureBuilder(
+  future:StoreDb.instance.rows('customers'),
+  builder:(context,s)=>ListView(padding:const EdgeInsets.all(16),children:[
+   const Text('Customers & balances',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+   TextField(controller:name,decoration:const InputDecoration(labelText:'Customer name')),
+   FilledButton(onPressed:add,child:const Text('Add customer')),
+   if(s.hasData)...s.data!.map((x)=>Card(child:ListTile(title:Text('${x['name']}'),subtitle:Text('Outstanding: Rs ${x['balance']}'))))
+  ]));
+}
+
+class PaymentsPage extends StatefulWidget{
+ final VoidCallback onChanged;const PaymentsPage({required this.onChanged,super.key});
+ @override State<PaymentsPage> createState()=>_PaymentsPageState();
+}
+class _PaymentsPageState extends State<PaymentsPage>{
+ final customer=TextEditingController(),amount=TextEditingController(),note=TextEditingController();
+ String method='Cash';String msg='';
+ Future<void> save()async{
+  final a=double.tryParse(amount.text)??0;if(customer.text.trim().isEmpty||a<=0){setState(()=>msg='Customer aur valid amount enter karein.');return;}
+  await StoreDb.instance.receivePayment(customer.text.trim(),a,method,note.text.trim());
+  setState(()=>msg='Payment receipt entry saved. Is milestone mein PDF printing abhi included nahi.');
+  widget.onChanged();
+ }
+ @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+  const Text('Receive customer payment',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
+  TextField(controller:customer,decoration:const InputDecoration(labelText:'Customer name')),
+  TextField(controller:amount,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Amount (PKR)')),
+  DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Payment method'),items:const[
+   DropdownMenuItem(value:'Cash',child:Text('Cash')),
+   DropdownMenuItem(value:'Bank Transfer',child:Text('Bank Transfer')),
+   DropdownMenuItem(value:'JazzCash',child:Text('JazzCash')),
+   DropdownMenuItem(value:'Easypaisa',child:Text('Easypaisa')),
+  ],onChanged:(v)=>setState(()=>method=v??'Cash')),
+  TextField(controller:note,decoration:const InputDecoration(labelText:'Note')),
+  FilledButton(onPressed:save,child:const Text('Save payment')),
+  if(msg.isNotEmpty)Text(msg),
+ ]);
+}
+
+
+class PrintSettingsPage extends StatefulWidget {
+  const PrintSettingsPage({super.key});
+  @override State<PrintSettingsPage> createState() => _PrintSettingsPageState();
+}
+class _PrintSettingsPageState extends State<PrintSettingsPage> {
+  InvoicePrintProfile profile = const InvoicePrintProfile();
+  final printer = TextEditingController(text: 'Default printer');
+  bool loaded = false;
+  @override void initState() { super.initState(); _load(); }
+  Future<void> _load() async { final p = await InvoicePrintProfile.load(); if (!mounted) return; setState(() { profile = p; printer.text = p.printerLabel; loaded = true; }); }
+  @override void dispose() { printer.dispose(); super.dispose(); }
+  Future<void> _loadNamedProfile(String label) async {
+    final p = await InvoicePrintProfile.load(printerLabel: label.trim().isEmpty ? 'Default printer' : label.trim());
+    if (mounted) setState(() => profile = p);
+  }
+  Future<void> _save() async { profile = profile.copyWith(printerLabel: printer.text.trim().isEmpty ? 'Default printer' : printer.text.trim()); await profile.save(); if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Print settings saved on this device.'))); }
+  @override Widget build(BuildContext context) {
+    if (!loaded) return const Center(child: CircularProgressIndicator());
+    return ListView(padding: const EdgeInsets.all(16), children: [
+      const Text('Invoice print settings', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      const Text('Thermal aur A4 dono supported layouts. Print dabane par Android/Windows ka printer dialog khulega.'),
+      DropdownButtonFormField<InvoicePaper>(value: profile.paper, decoration: const InputDecoration(labelText: 'Paper / layout'), items: InvoicePaper.values.map((p) => DropdownMenuItem(value: p, child: Text(InvoicePrinter.paperName(p)))).toList(), onChanged: (v) { if (v != null) setState(() => profile = profile.copyWith(paper: v)); }),
+      TextField(controller: printer, onSubmitted: _loadNamedProfile, decoration: const InputDecoration(labelText: 'Printer profile name (label)', helperText: 'Naam enter karne par us profile ki saved settings load hongi.')),
+      const SizedBox(height: 12),
+      Text('Font size: ${profile.fontSize.toStringAsFixed(0)}'),
+      Slider(min: 7, max: 14, divisions: 7, value: profile.fontSize, onChanged: (v) => setState(() => profile = profile.copyWith(fontSize: v))),
+      SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Show shop logo'), value: profile.showLogo, onChanged: (v) => setState(() => profile = profile.copyWith(showLogo: v))),
+      FilledButton.icon(onPressed: _save, icon: const Icon(Icons.save), label: const Text('Save print settings')),
+      const SizedBox(height: 10),
+      const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('Current development limitation: invoice template abhi English-only hai aur current single-item sale record print hota hai. Urdu RTL, multi-line invoice, customer/shop duplicate copies, printer-specific auto-detection aur per-printer independent profiles aglay implementation steps mein hain.'))),
+    ]);
+  }
+}
