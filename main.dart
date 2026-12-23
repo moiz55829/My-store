@@ -310,102 +310,68 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-// DASHBOARD
+// DASHBOARD — privacy-first: no sales, bills, profit or balances.
 class Dashboard extends StatelessWidget {
   const Dashboard({super.key});
 
   @override
   Widget build(BuildContext context) {
     return FutureBuilder(
-      future: Future.wait([
-        StoreDb.instance.rows('items'),
-        StoreDb.instance.rows('customers'),
-        StoreDb.instance.rows('invoices'),
-        StoreDb.instance.rows('payments'),
-      ]),
+      future: StoreDb.instance.rows('items'),
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
-
-        final d = snap.data!;
-
+        final items = snap.data!;
+        final lowStock = items.where((x) =>
+            (x['stock'] as num? ?? 0) <= 5).toList();
+        final today = DateFormat('EEEE, d MMMM yyyy').format(DateTime.now());
         return ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(18),
           children: [
-            const Text(
-              'Business overview',
-              style: TextStyle(
-                fontSize: 23,
-                fontWeight: FontWeight.bold,
+            const SizedBox(height: 14),
+            const Center(
+              child: Column(
+                children: [
+                  Icon(Icons.storefront_rounded, size: 58,
+                      color: Color(0xff174a9c)),
+                  SizedBox(height: 8),
+                  Text('Project 1', style: TextStyle(
+                    fontSize: 25, fontWeight: FontWeight.w800)),
+                ],
               ),
             ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                metric('Items', d[0].length),
-                metric('Customers', d[1].length),
-                metric('Invoices', d[2].length),
-                metric('Payment slips', d[3].length),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Test build notice',
-                      style: TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Local database only. Cloud login, online sync, '
-                      'full accounting and backup are not connected '
-                      'in this milestone.',
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const SizedBox(height: 8),
+            Center(child: Text(today,
+              style: const TextStyle(color: Colors.black54))),
+            const SizedBox(height: 28),
+            const Text('Low stock & out of stock',
+              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            if (lowStock.isEmpty)
+              const Card(child: ListTile(
+                leading: Icon(Icons.check_circle_outline, color: Colors.green),
+                title: Text('No low-stock items'),
+                subtitle: Text('Inventory alerts will appear here.'),
+              ))
+            else
+              ...lowStock.map((x) {
+                final stock = (x['stock'] as num? ?? 0).toDouble();
+                return Card(child: ListTile(
+                  leading: Icon(
+                    stock <= 0 ? Icons.error_outline : Icons.warning_amber,
+                    color: stock <= 0 ? Colors.red : Colors.orange),
+                  title: Text('${x['name']}'),
+                  subtitle: Text(stock <= 0 ? 'Out of stock' : 'Low stock'),
+                  trailing: Text(stock.toStringAsFixed(0),
+                    style: const TextStyle(fontWeight: FontWeight.bold)),
+                ));
+              }),
           ],
         );
       },
     );
   }
-}
-
-Widget metric(String label, int value) {
-  return SizedBox(
-    width: 155,
-    child: Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(color: Colors.black54),
-            ),
-            Text(
-              '$value',
-              style: const TextStyle(
-                fontSize: 28,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 // ITEMS PAGE
