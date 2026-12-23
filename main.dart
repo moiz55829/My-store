@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
+import 'package:intl/intl.dart';
 import 'lib/data/advanced_schema.dart';
 
 void main() async {
