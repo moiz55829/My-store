@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 import 'package:intl/intl.dart';
 import 'invoice_printing.dart';
+import 'business_modules.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,7 +19,7 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 2,
+    db = await openDatabase(path, version: 3,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -76,6 +77,7 @@ class StoreDb {
           }
         }
       });
+      if (oldVersion < 3) await _createAccountingTables(d);
   }
 
   static Future<void> _createAccountingTables(DatabaseExecutor d) async {
@@ -255,6 +257,7 @@ class _HomePageState extends State<HomePage> {
       CustomersPage(onChanged: changed, key: ValueKey('c$refresh')),
       PaymentsPage(onChanged: changed, key: ValueKey('p$refresh')),
       const PrintSettingsPage(),
+      const BusinessModulesPage(),
     ];
     return Scaffold(
       appBar: AppBar(
@@ -280,6 +283,7 @@ class _HomePageState extends State<HomePage> {
           NavigationDestination(icon: Icon(Icons.people_outline), label: 'Parties'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Payments'),
         NavigationDestination(icon: Icon(Icons.print_outlined), label: 'Print'),
+        NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),
     );
