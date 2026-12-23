@@ -76,8 +76,8 @@ class StoreDb {
             }
           }
         }
+        if (oldVersion < 3) await _createAccountingTables(d);
       });
-      if (oldVersion < 3) await _createAccountingTables(d);
   }
 
   static Future<void> _createAccountingTables(DatabaseExecutor d) async {
