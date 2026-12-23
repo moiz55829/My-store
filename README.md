@@ -1,4 +1,4 @@
-# My Store — Project 1 (Flutter development build 0.2)
+# My Store — Project 1 (Flutter development build 0.4)
 
 This is an improved **development milestone**, not a production-ready business system.
 
@@ -10,6 +10,11 @@ This is an improved **development milestone**, not a production-ready business s
 - Basic sale invoices; zero or insufficient stock does not block a sale.
 - Cash and credit sale handling.
 - Customer payments with receipt numbers.
+- Purchase entry workflow with supplier records, stock-in movements, supplier due ledger entries and cashbook outflow.
+- Sale-return and purchase-return entry workflows with stock movement and party-ledger adjustment.
+- Expense entry and basic cashbook entries.
+- New Business Modules screen with purchase, return, expense and cashbook history tabs.
+- Database v3 migration adds supplier, purchase, return, expense and cashbook tables.
 - Append-only party ledger entries for sale dues and received payments.
 - Stock movement records for opening stock and sales.
 - Basic audit records for item creation, party creation, sales and payments.
@@ -20,9 +25,9 @@ This is an improved **development milestone**, not a production-ready business s
 A positive party balance means the party owes the shop. A negative balance means the party has advance credit. Payments above the outstanding balance are therefore retained as credit instead of being silently discarded.
 
 ## Not included / not production-ready
-- Multi-line invoice editor, full invoice lifecycle, returns, purchase and supplier modules.
+- Multi-line sale invoice editor and full invoice lifecycle remain pending. Purchase and return workflows are initial single-item entry screens, not complete invoice lifecycle.
 - Payment allocation to individual invoices, receipt PDF/WhatsApp, A4 and thermal print layouts.
-- Complete double-entry accounting, cashbook, expenses, COGS and profit reports.
+- Complete double-entry accounting, invoice-linked cashbook reconciliation, supplier payment allocation, COGS and profit reports.
 - Full item search/keyboard workflow, barcode support and rate history.
 - Urdu/English/bilingual invoice generation with correct Urdu RTL PDF shaping.
 - Owner PIN, secure recovery, staff roles and authorization.
@@ -40,6 +45,10 @@ A positive party balance means the party owes the shop. A negative balance means
 ## Before real business use
 Do not enter live business transactions yet. This environment does not have Flutter/Dart installed, so the updated Dart source could not be compiled or run here. A successful Android build and end-to-end tests on a device are still required. Back up any existing database before installing a new build over an older test build.
 
+
+## Milestone 0.4 business modules update
+
+Purchase entry, single-item sale/purchase return entries, expense entry and manual cashbook entries have been added. These are development workflows only. Returns adjust stock and party balances but are not yet linked to original invoices; purchase payments and supplier settlements are not fully allocated; the reports are not complete accounting reports. No end-to-end device test has been completed.
 
 ## Milestone 0.3 printing update
 
