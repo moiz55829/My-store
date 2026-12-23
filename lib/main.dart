@@ -90,6 +90,27 @@ class StoreDb {
     await d.execute('''CREATE TABLE IF NOT EXISTS audit_logs(
       id INTEGER PRIMARY KEY AUTOINCREMENT, action TEXT NOT NULL,
       details TEXT NOT NULL, createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS suppliers(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+      balance REAL NOT NULL DEFAULT 0)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS purchases(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL UNIQUE,
+      supplier TEXT NOT NULL, item TEXT NOT NULL, qty REAL NOT NULL,
+      rate REAL NOT NULL, total REAL NOT NULL, paid REAL NOT NULL,
+      due REAL NOT NULL, createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS returns(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, number TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL, party TEXT NOT NULL, item TEXT NOT NULL,
+      qty REAL NOT NULL, rate REAL NOT NULL, total REAL NOT NULL,
+      note TEXT, createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS expenses(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL,
+      amount REAL NOT NULL, method TEXT NOT NULL, note TEXT,
+      createdAt TEXT NOT NULL)''');
+    await d.execute('''CREATE TABLE IF NOT EXISTS cashbook(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, entryType TEXT NOT NULL,
+      amount REAL NOT NULL, method TEXT NOT NULL, reference TEXT,
+      note TEXT, createdAt TEXT NOT NULL)''');
   }
 
   Future<List<Map<String, Object?>>> rows(String table) =>
