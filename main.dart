@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
+import 'lib/data/advanced_schema.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await StoreDb.instance.init();
+  await AdvancedSchema.install(StoreDb.instance.db);
   runApp(const MyStoreApp());
 }
 
