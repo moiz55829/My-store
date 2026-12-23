@@ -1,36 +1,51 @@
-# Master Feature Register — implementation tracking
+# My Store — Project 1 Master Feature Register
 
-Status key: `Implemented in 0.1`, `Pending`, `Needs design`, `Needs integration`, `Needs verification`.
+Status key:
+- **Implemented in source**: code exists in the repository; still needs build and tests.
+- **Foundation added**: database/service foundation exists; user-facing flow is not yet connected.
+- **Pending**: not implemented.
+- **Integration required**: needs hosted service, credentials, or platform integration.
+- **Verification required**: must pass automated and device testing before being called complete.
+
+## Implemented / foundation added in this milestone
+
+| Feature | Status | Notes |
+|---|---|---|
+| My Store / Project 1 identity | Implemented in source | Business label remains editable work-in-progress |
+| Local SQLite database | Implemented in source | Existing v1 tables retained |
+| Item and customer creation | Implemented in source | Existing basic screens |
+| Basic sale invoice | Implemented in source | Existing single-item screen; not full invoice editor |
+| Zero/negative stock must not block billing | Implemented in source | Existing sale path permits negative stock |
+| Privacy-first dashboard | Implemented in source | Shows Project 1, date and low/out-of-stock only |
+| Expanded database schema | Foundation added | Suppliers, invoice headers/lines, ledgers, expenses, rate history, audit, staff, sync outbox, receipts and license records |
+| Transactional invoice posting service | Foundation added | Sale, purchase, sale return, purchase return and quotation types; A–Z line ordering; stock/ledger posting |
+| Payment receipt posting service | Foundation added | Creates receipt and customer/supplier ledger entries with audit record |
+| App settings seed | Foundation added | Business name Project 1, PKR, English default |
+| Existing GitHub Actions Android workflow | Included | Not run/verified in this milestone |
+
+## Pending user-facing modules and integrations
 
 | Feature | Status |
 |---|---|
-| My Store / Project 1 identity | Implemented in 0.1 |
-| Editable business name | Pending UI integration |
-| Local SQLite database | Implemented in 0.1 |
-| Item creation | Implemented in 0.1 |
-| Customer creation | Implemented in 0.1 |
-| Sale invoice basic flow | Implemented in 0.1 |
-| Zero/negative stock must not block billing | Implemented in 0.1; user must verify |
-| Cash / Credit selection | Implemented in 0.1 |
-| Credit received amount and due calculation | Implemented in 0.1 |
-| Customer payment entry | Implemented in 0.1 |
-| Printable/PDF payment slips | Pending |
-| Purchase / Purchase Return / Sale Return | Pending |
-| Quotation / Proforma | Pending |
-| Supplier ledger and purchase intelligence | Pending |
-| Customer/supplier complete ledgers | Pending |
-| Full accounting and financial statements | Pending |
-| English / Urdu / bilingual invoices with RTL | Pending |
-| A4 / 58mm / 80mm printing and WhatsApp PDF | Pending |
-| Google sign-in and account recovery | Pending |
-| Owner PIN / biometric security | Pending |
-| Cloud database and live multi-device sync | Pending |
-| Encrypted backups and device replacement recovery | Pending |
-| AI business intelligence and automation | Pending |
-| Staff roles, permissions and audit trail | Pending |
-| Advanced reports and analytics | Pending |
-| Android app icon and branding | Assets included if source PNGs were available |
-| GitHub Actions Android APK workflow | Included; must be run and verified by user |
-| Windows EXE | Pending |
+| Full multi-line invoice UI and invoice numbering/editor | Pending |
+| Purchase, sale return, purchase return and quotation screens | Pending |
+| Invoice edit, void, reversal and permission-aware audit UI | Pending |
+| Customer and supplier screens with complete date-wise ledgers | Pending |
+| Party-specific previous rate shown while billing | Pending |
+| Purchase costs, stock valuation and reliable gross-profit accounting | Pending |
+| Cashbook, expenses, supplier payments and financial reports | Pending |
+| Payment receipt PDF and WhatsApp sharing | Integration required |
+| A4, 58mm and 80mm print layouts | Pending |
+| English / Urdu / bilingual invoice with proper RTL PDF rendering | Pending |
+| Owner PIN setup, secure hash, recovery and staff roles | Pending |
+| Enforced permissions and audit review screen | Pending |
+| Cloud database, tenant isolation and live 3-device sync | Integration required |
+| Encrypted backup, restore and device replacement workflow | Pending |
+| Subscription/trial/grace-period enforcement and super-admin dashboard | Integration required |
+| AI business intelligence and smart automation | Integration required |
+| Android and Windows responsive layouts | Pending |
+| Automated tests, migration tests and end-to-end verification | Pending |
 
-**Do not mark a feature complete because a screen exists. It must work and pass tests.**
+## Important
+
+A database table or service class is not the same as a finished user-facing feature. Do not mark any item complete until it is connected to the UI, its accounting effects are tested, and relevant platform behavior is verified. Cloud sync, WhatsApp delivery, subscription billing and hosted AI require external services and configuration. The current app remains a development prototype; do not use it for live business accounting.
