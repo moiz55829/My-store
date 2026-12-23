@@ -37,7 +37,11 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
     final party=TextEditingController(),item=TextEditingController(),qty=TextEditingController(),rate=TextEditingController(),note=TextEditingController();
     final ok=await showDialog<bool>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,sd)=>AlertDialog(title:const Text('Return invoice'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
       DropdownButtonFormField<String>(value:kind,items:const[DropdownMenuItem(value:'Sale Return',child:Text('Sale Return')),DropdownMenuItem(value:'Purchase Return',child:Text('Purchase Return'))],onChanged:(v)=>sd(()=>kind=v??'Sale Return')),
-      for(final pair in [[party,'Customer / Supplier'],[item,'Item name'],[qty,'Quantity'],[rate,'Rate'],[note,'Reason']])TextField(controller:pair[0],decoration:InputDecoration(labelText:pair[1]),keyboardType:pair[1]=='Quantity'||pair[1]=='Rate'?TextInputType.number:TextInputType.text),
+      TextField(controller:party,decoration:const InputDecoration(labelText:'Customer / Supplier')),
+      TextField(controller:item,decoration:const InputDecoration(labelText:'Item name')),
+      TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantity')),
+      TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Rate')),
+      TextField(controller:note,decoration:const InputDecoration(labelText:'Reason')),
     ])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))])));
     if(ok!=true)return;
     final p=party.text.trim(),i=item.text.trim(),q=double.tryParse(qty.text)??0,r=double.tryParse(rate.text)??0,k=kind,noteText=note.text.trim();
