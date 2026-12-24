@@ -55,6 +55,8 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
   }
 
   Future<void> _restoreBackup() async {
+    File? safetyCopy;
+    bool databaseClosed = false;
     setState(() { busy = true; status = 'Choose a My Store .db backup file…'; });
     try {
       final picked = await FilePicker.platform.pickFiles(
@@ -92,16 +94,24 @@ class _BackupRestorePageState extends State<BackupRestorePage> {
       }
 
       final destination = File(await _databasePath());
-      final safetyCopy = File('${destination.path}.before_restore');
+      safetyCopy = File('${destination.path}.before_restore');
       if (await destination.exists()) await destination.copy(safetyCopy.path);
       await StoreDb.instance.db.close();
+      databaseClosed = true;
       await destination.writeAsBytes(bytes, flush: true);
       await StoreDb.instance.init();
+      databaseClosed = false;
       if (await safetyCopy.exists()) await safetyCopy.delete();
       setState(() => status = 'Restore successful. My Store is now using the selected backup. Please reopen the app if any screen still shows old data.');
     } catch (e) {
-      try { await StoreDb.instance.init(); } catch (_) {}
-      setState(() => status = 'Restore failed: $e. Existing backup copy is retained when possible.');
+      try {
+        if (databaseClosed && safetyCopy != null && await safetyCopy.exists()) {
+          final destination = File(await _databasePath());
+          await safetyCopy.copy(destination.path);
+        }
+        if (databaseClosed) await StoreDb.instance.init();
+      } catch (_) {}
+      setState(() => status = 'Restore failed: $e. Existing data was preserved where possible.');
     } finally {
       if (mounted) setState(() => busy = false);
     }
