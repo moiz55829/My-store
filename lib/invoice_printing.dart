@@ -143,9 +143,13 @@ class InvoicePrinter {
           ],
         ),
         pw.Divider(),
-        _amountRow('Total', total, base + 1, bold: true),
-        _amountRow('Received', paid, base),
-        _amountRow('Balance due', due, base + 1, bold: true),
+        if (invoice['previousBalance'] != null)
+          _amountRow('Previous balance', (invoice['previousBalance'] as num).toDouble(), base),
+        _amountRow('Invoice total', total, base + 1, bold: true),
+        _amountRow('Received on this bill', paid, base),
+        _amountRow('Current bill due', due, base, bold: true),
+        if (invoice['totalPayable'] != null)
+          _amountRow('Total payable balance', (invoice['totalPayable'] as num).toDouble(), base + 1, bold: true),
         pw.SizedBox(height: 12),
         pw.Center(child: pw.Text('Thank you for your business', style: pw.TextStyle(fontSize: base))),
       ],
