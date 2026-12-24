@@ -21,11 +21,11 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 4,
+    db = await openDatabase(path, version: 5,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
-          name TEXT NOT NULL, rate REAL NOT NULL DEFAULT 0,
+          name TEXT NOT NULL, code TEXT, rate REAL NOT NULL DEFAULT 0,
           stock REAL NOT NULL DEFAULT 0)''');
         await d.execute('''CREATE TABLE customers(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,6 +81,15 @@ class StoreDb {
         }
         if (oldVersion < 3) await _createAccountingTables(d);
         if (oldVersion < 4) await _createInvoiceLines(d);
+        if (oldVersion < 5) {
+          await d.execute('ALTER TABLE items ADD COLUMN code TEXT');
+          final items = await d.query('items', orderBy: 'id ASC');
+          for (final item in items) {
+            final id = item['id'] as int;
+            await d.update('items', {'code': 'ITM-${id.toString().padLeft(6, '0')}'}, where: 'id = ?', whereArgs: [id]);
+          }
+          await d.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_code ON items(code) WHERE code IS NOT NULL');
+        }
       });
   }
 
@@ -139,17 +148,22 @@ class StoreDb {
       conflictAlgorithm: ConflictAlgorithm.ignore);
   }
 
-  Future<void> addItem(String name, double rate, double stock) async {
+  Future<String> addItem(String name, double rate, double stock, {String? code}) async {
     if (name.trim().isEmpty || rate < 0 || !rate.isFinite || !stock.isFinite) {
       throw ArgumentError('Invalid item name, rate or stock.');
     }
     await db.transaction((txn) async {
+      final id = final nextId = (Sqflite.firstIntValue(await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM items')) ?? 1);
+      final itemCode = (code == null || code.trim().isEmpty) ? 'ITM-${nextId.toString().padLeft(6, '0')}' : code.trim().toUpperCase();
+      final duplicate = await txn.query('items', where: 'upper(code)=?', whereArgs: [itemCode], limit: 1);
+      if (duplicate.isNotEmpty) throw StateError('Item code already exists.');
       final id = await txn.insert('items',
-        {'name': name.trim(), 'rate': rate, 'stock': stock});
+        {'name': name.trim(), 'code': itemCode, 'rate': rate, 'stock': stock});
       await txn.insert('stock_movements', {
         'itemId': id, 'itemName': name.trim(), 'qtyDelta': stock,
         'reason': 'Opening stock', 'createdAt': DateTime.now().toIso8601String()});
-      await _audit(txn, 'ITEM_CREATED', '$name; rate=$rate; stock=$stock');
+      await _audit(txn, 'ITEM_CREATED', '$name; code=$itemCode; rate=$rate; stock=$stock');
+      return itemCode;
     });
   }
 
@@ -491,11 +505,12 @@ class ItemsPage extends StatefulWidget {
 }
 class _ItemsPageState extends State<ItemsPage> {
   final name = TextEditingController();
+  final code = TextEditingController();
   final rate = TextEditingController();
   final stock = TextEditingController(text: '0');
   final search = TextEditingController();
   String filter = 'All';
-  @override void dispose() { name.dispose(); rate.dispose(); stock.dispose(); search.dispose(); super.dispose(); }
+  @override void dispose() { name.dispose(); code.dispose(); rate.dispose(); stock.dispose(); search.dispose(); super.dispose(); }
 
   Future<void> add() async {
     final r = double.tryParse(rate.text), st = double.tryParse(stock.text);
@@ -504,9 +519,10 @@ class _ItemsPageState extends State<ItemsPage> {
       return;
     }
     try {
-      await StoreDb.instance.addItem(name.text.trim(), r, st);
-      name.clear(); rate.clear(); stock.text = '0';
+      final generated = await StoreDb.instance.addItem(name.text.trim(), r, st, code: code.text);
+      name.clear(); code.clear(); rate.clear(); stock.text = '0';
       setState(() {}); widget.onChanged();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Item added. Code: $generated')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Item save nahi hua: $e')));
     }
@@ -552,7 +568,7 @@ class _ItemsPageState extends State<ItemsPage> {
       final all = snap.data ?? [];
       final q = search.text.trim().toLowerCase();
       final visible = all.where((x) {
-        final matches = '${x['name']}'.toLowerCase().contains(q);
+        final matches = '${x['name']}'.toLowerCase().contains(q) || '${x['code'] ?? ''}'.toLowerCase().contains(q);
         final qty = (x['stock'] as num?)?.toDouble() ?? 0;
         return matches && (filter == 'All' || (filter == 'Low stock' && qty > 0 && qty <= 5) || (filter == 'Out of stock' && qty <= 0));
       }).toList();
@@ -562,6 +578,7 @@ class _ItemsPageState extends State<ItemsPage> {
         Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
           const Align(alignment: Alignment.centerLeft, child: Text('Add new item', style: TextStyle(fontWeight: FontWeight.bold))),
           TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name / description')),
+          TextField(controller: code, decoration: const InputDecoration(labelText: 'Item code / barcode (optional)', helperText: 'Blank chhor dein to app khud unique code banayegi.')),
           TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Selling rate (PKR)')),
           TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Opening stock')),
           const SizedBox(height: 8),
@@ -584,7 +601,7 @@ class _ItemsPageState extends State<ItemsPage> {
           leading: Icon(Icons.inventory_2_outlined,
             color: ((x['stock'] as num?)?.toDouble() ?? 0) <= 0 ? Colors.red : Colors.blue),
           title: Text('${x['name']}'),
-          subtitle: Text('Rate: Rs ${x['rate']}  •  Stock: ${x['stock']}'),
+          subtitle: Text('Code: ${x['code'] ?? '—'}  •  Rate: Rs ${x['rate']}  •  Stock: ${x['stock']}'),
           trailing: IconButton(tooltip: 'Edit item / stock', icon: const Icon(Icons.edit_outlined),
             onPressed: () => edit(x)),
           onTap: () => edit(x),
@@ -619,11 +636,16 @@ class _SalePageState extends State<SalePage> {
   }
   Future<void> addLine() async {
     final q = double.tryParse(qty.text) ?? 0, r = double.tryParse(rate.text) ?? 0;
-    final name = search.text.trim();
-    if (name.isEmpty || q <= 0 || r < 0) {
+    final entered = search.text.trim();
+    if (entered.isEmpty || q <= 0 || r < 0) {
       setState(() => message = 'Item select/name, positive quantity aur valid rate enter karein.');
       return;
     }
+    final matches = await StoreDb.instance.db.query('items',
+      where: 'lower(name)=? OR upper(code)=?',
+      whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
+    final name = matches.isEmpty ? entered : (matches.first['name'] as String);
+    final saleRate = matches.isEmpty ? r : ((matches.first['rate'] as num?)?.toDouble() ?? r);
     final index = lines.indexWhere((x) => (x['item'] as String).toLowerCase() == name.toLowerCase());
     setState(() {
       if (index >= 0) {
@@ -631,7 +653,7 @@ class _SalePageState extends State<SalePage> {
         final newQty = (old['qty'] as double) + q;
         lines[index] = {...old, 'qty': newQty, 'total': newQty * (old['rate'] as double)};
       } else {
-        lines.add({'item': name, 'qty': q, 'rate': r, 'total': q * r});
+        lines.add({'item': name, 'qty': q, 'rate': saleRate, 'total': q * saleRate});
       }
       search.clear(); qty.text = '0'; rate.text = '0'; message = '';
     });
@@ -659,7 +681,7 @@ class _SalePageState extends State<SalePage> {
     const Text('Add invoice item', style: TextStyle(fontWeight: FontWeight.bold)),
     TextField(controller: search, focusNode: searchFocus, textInputAction: TextInputAction.next,
       onSubmitted: (_) => qtyFocus.requestFocus(),
-      decoration: const InputDecoration(labelText: 'Item name (type exact saved item or any name)')),
+      decoration: const InputDecoration(labelText: 'Item name ya code / barcode enter karein', helperText: 'Saved code enter karne par item aur selling rate khud load hoga.')),
     Row(children: [
       Expanded(child: TextField(controller: qty, focusNode: qtyFocus, keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next, onSubmitted: (_) => rateFocus.requestFocus(),
