@@ -240,56 +240,102 @@ class MyStoreApp extends StatelessWidget {
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
-  @override
-  State<HomePage> createState() => _HomePageState();
+  @override State<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends State<HomePage> {
   int tab = 0;
   int refresh = 0;
   void changed() => setState(() => refresh++);
+
+  static const _destinations = <NavigationRailDestination>[
+    NavigationRailDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: Text('Dashboard')),
+    NavigationRailDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: Text('Inventory')),
+    NavigationRailDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: Text('Sale invoice')),
+    NavigationRailDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: Text('Parties')),
+    NavigationRailDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: Text('Payments')),
+    NavigationRailDestination(icon: Icon(Icons.print_outlined), selectedIcon: Icon(Icons.print), label: Text('Print settings')),
+    NavigationRailDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: Text('Business & accounts')),
+  ];
+  static const _mobileDestinations = <NavigationDestination>[
+    NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Home'),
+    NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Items'),
+    NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Sale'),
+    NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Parties'),
+    NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more), label: 'More'),
+  ];
+
+  List<Widget> _pages() => [
+    Dashboard(key: ValueKey('d$refresh')),
+    ItemsPage(onChanged: changed, key: ValueKey('i$refresh')),
+    SalePage(onChanged: changed, key: ValueKey('s$refresh')),
+    CustomersPage(onChanged: changed, key: ValueKey('c$refresh')),
+    PaymentsPage(onChanged: changed, key: ValueKey('p$refresh')),
+    const PrintSettingsPage(),
+    const BusinessModulesPage(),
+  ];
+
+  void _selectMobile(int index) {
+    if (index == 4) {
+      showModalBottomSheet<void>(
+        context: context, showDragHandle: true,
+        builder: (sheetContext) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(leading: const Icon(Icons.payments_outlined), title: const Text('Payments'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 4); }),
+          ListTile(leading: const Icon(Icons.print_outlined), title: const Text('Print settings'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 5); }),
+          ListTile(leading: const Icon(Icons.account_balance_wallet_outlined), title: const Text('Purchases, returns & cashbook'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 6); }),
+        ])),
+      );
+    } else { setState(() => tab = index); }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      Dashboard(key: ValueKey('d$refresh')),
-      ItemsPage(onChanged: changed, key: ValueKey('i$refresh')),
-      SalePage(onChanged: changed, key: ValueKey('s$refresh')),
-      CustomersPage(onChanged: changed, key: ValueKey('c$refresh')),
-      PaymentsPage(onChanged: changed, key: ValueKey('p$refresh')),
-      const PrintSettingsPage(),
-      const BusinessModulesPage(),
-    ];
+    final desktop = MediaQuery.sizeOf(context).width >= 900;
+    final pages = _pages();
+    final titles = ['Dashboard', 'Inventory', 'Sale invoice', 'Parties', 'Payments', 'Print settings', 'Business & accounts'];
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: const Color(0xff102b67),
-        foregroundColor: Colors.white,
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('MY STORE', style: TextStyle(fontWeight: FontWeight.w800)),
-            Text('Project 1 · Test build', style: TextStyle(fontSize: 11)),
-          ],
-        ),
+        backgroundColor: const Color(0xff102b67), foregroundColor: Colors.white, elevation: 0,
+        titleSpacing: desktop ? 24 : 16,
+        title: Row(children: [
+          Container(width: 38, height: 38,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .12), borderRadius: BorderRadius.circular(11)),
+            child: const Icon(Icons.storefront_rounded, color: Color(0xffffc857))),
+          const SizedBox(width: 11),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            const Text('MY STORE', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1.1, fontSize: 17)),
+            Text('Project 1  •  ${titles[tab]}', style: const TextStyle(fontSize: 11, color: Color(0xffd7e3ff))),
+          ])),
+        ]),
+        actions: [if (desktop) const Padding(padding: EdgeInsets.only(right: 22), child: Center(child: Text('BUSINESS MANAGEMENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: Color(0xffd7e3ff), fontWeight: FontWeight.w700))))],
       ),
-      body: pages[tab],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), label: 'Items'),
-          NavigationDestination(icon: Icon(Icons.receipt_long), label: 'Sale'),
-          NavigationDestination(icon: Icon(Icons.people_outline), label: 'Parties'),
-          NavigationDestination(icon: Icon(Icons.payments_outlined), label: 'Payments'),
-        NavigationDestination(icon: Icon(Icons.print_outlined), label: 'Print'),
-        NavigationDestination(icon: Icon(Icons.more_horiz), label: 'More'),
-        ],
+      body: desktop
+        ? Row(children: [
+            Container(width: 238, color: const Color(0xff102b67), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Padding(padding: EdgeInsets.fromLTRB(20, 22, 16, 12), child: Text('WORKSPACE', style: TextStyle(color: Color(0xff9eb7e9), fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold))),
+              Expanded(child: NavigationRail(
+                backgroundColor: const Color(0xff102b67), extended: true, minExtendedWidth: 238,
+                selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v),
+                indicatorColor: const Color(0xff294d8e),
+                selectedIconTheme: const IconThemeData(color: Color(0xffffc857)),
+                unselectedIconTheme: const IconThemeData(color: Color(0xffc5d4f2)),
+                selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                unselectedLabelTextStyle: const TextStyle(color: Color(0xffc5d4f2)),
+                destinations: _destinations,
+              )),
+              const Padding(padding: EdgeInsets.all(18), child: Text('Modern Blue  •  Project 1', style: TextStyle(color: Color(0xff9eb7e9), fontSize: 11))),
+            ])),
+            const VerticalDivider(width: 1, thickness: 1, color: Color(0xffe3e9f3)),
+            Expanded(child: ColoredBox(color: const Color(0xfff4f7fc), child: pages[tab])),
+          ])
+        : pages[tab],
+      bottomNavigationBar: desktop ? null : NavigationBar(
+        selectedIndex: tab < 4 ? tab : 4, onDestinationSelected: _selectMobile,
+        destinations: _mobileDestinations,
       ),
     );
   }
 }
-
 
 class Dashboard extends StatelessWidget {
   const Dashboard({super.key});
