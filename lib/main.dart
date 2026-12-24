@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'invoice_printing.dart';
 import 'business_modules.dart';
 import 'advanced_modules.dart';
+import 'backup_module.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -261,6 +262,7 @@ class _HomePageState extends State<HomePage> {
     NavigationRailDestination(icon: Icon(Icons.history), selectedIcon: Icon(Icons.history), label: Text('Full History')),
     NavigationRailDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: Text('Reports')),
     NavigationRailDestination(icon: Icon(Icons.picture_as_pdf_outlined), selectedIcon: Icon(Icons.picture_as_pdf), label: Text('Rate List PDF')),
+    NavigationRailDestination(icon: Icon(Icons.backup_outlined), selectedIcon: Icon(Icons.backup), label: Text('Backup & Restore')),
   ];
   static const _mobileDestinations = <NavigationDestination>[
     NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Home'),
@@ -282,6 +284,7 @@ class _HomePageState extends State<HomePage> {
     const AdvancedModulesPage(section: 'Full History'),
     const AdvancedModulesPage(section: 'Reports'),
     const AdvancedModulesPage(section: 'Rate List'),
+    const BackupRestorePage(),
   ];
 
   void _selectMobile(int index) {
@@ -296,6 +299,7 @@ class _HomePageState extends State<HomePage> {
           ListTile(leading: const Icon(Icons.history), title: const Text('Full History'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 8); }),
           ListTile(leading: const Icon(Icons.bar_chart_outlined), title: const Text('Reports'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 9); }),
           ListTile(leading: const Icon(Icons.picture_as_pdf_outlined), title: const Text('Rate List PDF'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 10); }),
+          ListTile(leading: const Icon(Icons.backup_outlined), title: const Text('Backup & Restore'), onTap: () { Navigator.pop(sheetContext); setState(() => tab = 11); }),
         ])),
       );
     } else { setState(() => tab = index); }
@@ -305,7 +309,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final desktop = MediaQuery.sizeOf(context).width >= 900;
     final pages = _pages();
-    final titles = ['Dashboard', 'Inventory', 'Sale invoice', 'Parties', 'Payments', 'Print settings', 'Purchases & accounts', 'Stock History', 'Full History', 'Reports', 'Rate List PDF'];
+    final titles = ['Dashboard', 'Inventory', 'Sale invoice', 'Parties', 'Payments', 'Print settings', 'Purchases & accounts', 'Stock History', 'Full History', 'Reports', 'Rate List PDF', 'Backup & Restore'];
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xff102b67), foregroundColor: Colors.white, elevation: 0,
