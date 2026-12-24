@@ -104,7 +104,7 @@ class InvoicePrinter {
     final lines = _invoiceLines(invoice);
     doc.addPage(pw.MultiPage(
       pageFormat: pageFormat(profile.paper),
-      margin: EdgeInsets.all(compact ? 3 * PdfPageFormat.mm : 12 * PdfPageFormat.mm),
+      margin: pw.EdgeInsets.all(compact ? 3 * PdfPageFormat.mm : 12 * PdfPageFormat.mm),
       build: (_) => [
         if (logo != null) pw.Center(child: pw.Image(logo, height: compact ? 34 : 58, fit: pw.BoxFit.contain)),
         pw.SizedBox(height: 4),
