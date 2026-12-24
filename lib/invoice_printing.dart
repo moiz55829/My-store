@@ -192,6 +192,10 @@ class InvoicePrinter {
         pw.Text('Date: $date'),
         pw.Text('Received from: ${payment['customer']}'),
         pw.Text('Payment method: ${payment['method']}'),
+        if (payment['previousDue'] != null)
+          _amountRow('Previous balance', (payment['previousDue'] as num).toDouble(), 11),
+        if (payment['remainingDue'] != null)
+          _amountRow('Remaining balance', (payment['remainingDue'] as num).toDouble(), 11, bold: true),
         if ((payment['note'] ?? '').toString().isNotEmpty) pw.Text('Note: ${payment['note']}'),
         pw.SizedBox(height: 16),
         pw.Divider(),
