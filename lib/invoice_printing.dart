@@ -111,6 +111,57 @@ class InvoicePrinter {
     await Printing.layoutPdf(name: '${invoice['number']}.pdf', onLayout: (_) async => doc.save());
   }
 
+
+  static Future<void> shareSale({required Map<String, Object?> invoice,
+      required InvoicePrintProfile profile}) async {
+    final doc = pw.Document();
+    pw.MemoryImage? logo;
+    if (profile.showLogo) {
+      try { logo = pw.MemoryImage((await rootBundle.load('assets/my_store_logo.png')).buffer.asUint8List()); }
+      catch (_) { logo = null; }
+    }
+    final compact = profile.paper == InvoicePaper.thermal58 || profile.paper == InvoicePaper.thermal80;
+    final base = profile.fontSize;
+    final total = (invoice['total'] as num).toDouble();
+    final paid = (invoice['paid'] as num).toDouble();
+    final due = (invoice['due'] as num).toDouble();
+    final qty = (invoice['qty'] as num).toDouble();
+    final rate = (invoice['rate'] as num).toDouble();
+    final date = DateFormat('dd MMM yyyy  hh:mm a').format(DateTime.tryParse('${invoice['createdAt']}') ?? DateTime.now());
+    doc.addPage(pw.Page(
+      pageFormat: pageFormat(profile.paper),
+      margin: pw.EdgeInsets.all(compact ? 3 * PdfPageFormat.mm : 12 * PdfPageFormat.mm),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        if (logo != null) pw.Center(child: pw.Image(logo, height: compact ? 34 : 58, fit: pw.BoxFit.contain)),
+        pw.SizedBox(height: 4),
+        pw.Center(child: pw.Text('MY STORE', style: pw.TextStyle(fontSize: base + 4, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('Project 1', style: pw.TextStyle(fontSize: base))),
+        pw.Divider(),
+        pw.Text('SALE INVOICE', textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base + 2, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 5),
+        pw.Text('Invoice: ${invoice['number']}', style: pw.TextStyle(fontSize: base)),
+        pw.Text('Date: $date', style: pw.TextStyle(fontSize: base)),
+        pw.Text('Customer: ${invoice['customer']}', style: pw.TextStyle(fontSize: base)),
+        pw.Divider(),
+        pw.Text('ITEM DETAILS', style: pw.TextStyle(fontSize: base, fontWeight: pw.FontWeight.bold)),
+        pw.SizedBox(height: 4),
+        pw.Text('${invoice['item']}', style: pw.TextStyle(fontSize: base + 1, fontWeight: pw.FontWeight.bold)),
+        pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [
+          pw.Text('${qty.toStringAsFixed(2)} x Rs ${rate.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: base)),
+          pw.Text('Rs ${total.toStringAsFixed(2)}', style: pw.TextStyle(fontSize: base, fontWeight: pw.FontWeight.bold)),
+        ]),
+        pw.Divider(),
+        _amountRow('Total', total, base + 1, bold: true),
+        _amountRow('Received', paid, base),
+        _amountRow('Balance due', due, base + 1, bold: true),
+        pw.SizedBox(height: 12),
+        pw.Center(child: pw.Text('Thank you for your business', style: pw.TextStyle(fontSize: base))),
+      ]),
+    ));
+    await Printing.sharePdf(bytes: await doc.save(),
+        filename: '${invoice['number']}.pdf');
+  }
+
   static pw.Widget _amountRow(String label, double value, double size, {bool bold = false}) =>
     pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2), child: pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
