@@ -21,7 +21,7 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 6,
+    db = await openDatabase(path, version: 7,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +36,9 @@ class StoreDb {
           number TEXT NOT NULL UNIQUE, customer TEXT NOT NULL, item TEXT NOT NULL,
           qty REAL NOT NULL, rate REAL NOT NULL, total REAL NOT NULL,
           paid REAL NOT NULL, due REAL NOT NULL, paymentType TEXT NOT NULL,
-          method TEXT NOT NULL DEFAULT 'Cash', createdAt TEXT NOT NULL)''');
+          method TEXT NOT NULL DEFAULT 'Cash',
+          previousBalance REAL NOT NULL DEFAULT 0, totalPayable REAL NOT NULL DEFAULT 0,
+          createdAt TEXT NOT NULL)''');
         await d.execute('''CREATE TABLE payments(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           receiptNo TEXT, customer TEXT NOT NULL, amount REAL NOT NULL,
@@ -93,6 +95,10 @@ class StoreDb {
         }
         if (oldVersion < 6) {
           await d.execute("ALTER TABLE invoices ADD COLUMN method TEXT NOT NULL DEFAULT 'Cash'");
+        }
+        if (oldVersion < 7) {
+          await d.execute('ALTER TABLE invoices ADD COLUMN previousBalance REAL NOT NULL DEFAULT 0');
+          await d.execute('ALTER TABLE invoices ADD COLUMN totalPayable REAL NOT NULL DEFAULT 0');
         }
       });
   }
@@ -286,8 +292,13 @@ class StoreDb {
       final nextNumber = Sqflite.firstIntValue(await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM invoices')) ?? 1;
       final number = 'MS-${nextNumber.toString().padLeft(5, '0')}';
       await _ensureParty(txn, party);
+      final partyRows = await txn.query('customers', columns: ['balance'],
+        where: 'name=?', whereArgs: [party], limit: 1);
+      final previousBalance = partyRows.isEmpty ? 0.0 :
+        ((partyRows.first['balance'] as num?)?.toDouble() ?? 0.0);
       final invoiceId = await txn.insert('invoices', {
         'number': number, 'customer': party,
+        'previousBalance': previousBalance, 'totalPayable': previousBalance + due,
         'item': normalized.map((x) => x['item']).join(', '),
         'qty': normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
         'rate': total / normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
