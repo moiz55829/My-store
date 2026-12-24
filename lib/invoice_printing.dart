@@ -176,12 +176,17 @@ class InvoicePrinter {
 
   static Future<void> sharePaymentReceipt({required Map<String, Object?> payment}) async {
     final doc = pw.Document();
+    pw.MemoryImage? logo;
+    try {
+      logo = pw.MemoryImage((await rootBundle.load('my_store_logo.png')).buffer.asUint8List());
+    } catch (_) { logo = null; }
     final date = DateFormat('dd MMM yyyy  hh:mm a').format(
       DateTime.tryParse('${payment['createdAt']}') ?? DateTime.now());
     doc.addPage(pw.Page(
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(28),
       build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        if (logo != null) pw.Center(child: pw.Image(logo, height: 54, fit: pw.BoxFit.contain)),
         pw.Center(child: pw.Text('MY STORE', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
         pw.Center(child: pw.Text('Project 1')),
         pw.SizedBox(height: 16),
