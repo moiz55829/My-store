@@ -66,6 +66,7 @@ class InvoicePrinter {
     if (raw is List) {
       final lines = raw.whereType<Map>().map((row) => <String, Object?>{
         'item': (row['item'] ?? '').toString(),
+        'itemCode': (row['itemCode'] ?? '').toString(),
         'qty': (row['qty'] as num?)?.toDouble() ?? 0,
         'rate': (row['rate'] as num?)?.toDouble() ?? 0,
         'total': (row['total'] as num?)?.toDouble() ?? 0,
@@ -136,7 +137,11 @@ class InvoicePrinter {
                 _cell('Amount', base, bold: true, align: pw.TextAlign.right),
               ]),
             ...lines.map((line) => pw.TableRow(children: [
-              _cell('${line['item']}', base, bold: true),
+              pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                _cell('${line['item']}', base, bold: true),
+                if ((line['itemCode'] ?? '').toString().isNotEmpty)
+                  _cell('Code: ${line['itemCode']}', base - 2),
+              ]),
               _cell(((line['qty'] as num?) ?? 0).toStringAsFixed(2), base, align: pw.TextAlign.right),
               if (!compact) _cell('Rs ${((line['rate'] as num?) ?? 0).toStringAsFixed(2)}', base, align: pw.TextAlign.right),
               _cell('Rs ${((line['total'] as num?) ?? 0).toStringAsFixed(2)}', base, align: pw.TextAlign.right),
