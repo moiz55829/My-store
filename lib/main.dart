@@ -152,19 +152,25 @@ class StoreDb {
     if (name.trim().isEmpty || rate < 0 || !rate.isFinite || !stock.isFinite) {
       throw ArgumentError('Invalid item name, rate or stock.');
     }
-    await db.transaction((txn) async {
-      final id = final nextId = (Sqflite.firstIntValue(await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM items')) ?? 1);
-      final itemCode = (code == null || code.trim().isEmpty) ? 'ITM-${nextId.toString().padLeft(6, '0')}' : code.trim().toUpperCase();
-      final duplicate = await txn.query('items', where: 'upper(code)=?', whereArgs: [itemCode], limit: 1);
+    final generatedCode = await db.transaction((txn) async {
+      final nextId = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM items')) ?? 1;
+      final itemCode = (code == null || code.trim().isEmpty)
+          ? 'ITM-${nextId.toString().padLeft(6, '0')}'
+          : code.trim().toUpperCase();
+      final duplicate = await txn.query('items',
+          where: 'upper(code)=?', whereArgs: [itemCode], limit: 1);
       if (duplicate.isNotEmpty) throw StateError('Item code already exists.');
       final id = await txn.insert('items',
-        {'name': name.trim(), 'code': itemCode, 'rate': rate, 'stock': stock});
+          {'name': name.trim(), 'code': itemCode, 'rate': rate, 'stock': stock});
       await txn.insert('stock_movements', {
         'itemId': id, 'itemName': name.trim(), 'qtyDelta': stock,
         'reason': 'Opening stock', 'createdAt': DateTime.now().toIso8601String()});
-      await _audit(txn, 'ITEM_CREATED', '$name; code=$itemCode; rate=$rate; stock=$stock');
+      await _audit(txn, 'ITEM_CREATED',
+          '$name; code=$itemCode; rate=$rate; stock=$stock');
       return itemCode;
     });
+    return generatedCode;
   }
 
   Future<void> updateItem(int id, String name, double rate, double stock) async {
