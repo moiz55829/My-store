@@ -27,6 +27,7 @@ class StoreDb {
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL, code TEXT, rate REAL NOT NULL DEFAULT 0,
           stock REAL NOT NULL DEFAULT 0)''');
+        await d.execute('CREATE UNIQUE INDEX idx_items_code ON items(code) WHERE code IS NOT NULL');
         await d.execute('''CREATE TABLE customers(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           name TEXT NOT NULL UNIQUE, balance REAL NOT NULL DEFAULT 0)''');
@@ -685,18 +686,54 @@ class _SalePageState extends State<SalePage> {
     TextField(controller: customer, decoration: const InputDecoration(labelText: 'Customer / Party')),
     const SizedBox(height: 8),
     const Text('Add invoice item', style: TextStyle(fontWeight: FontWeight.bold)),
-    TextField(controller: search, focusNode: searchFocus, textInputAction: TextInputAction.next,
-      onSubmitted: (_) async {
-        final entered = search.text.trim();
-        if (entered.isNotEmpty) {
-          final found = await StoreDb.instance.db.query('items',
-            where: 'lower(name)=? OR upper(code)=?',
-            whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
-          if (found.isNotEmpty) rate.text = '${found.first['rate']}';
-        }
+    RawAutocomplete<Map<String, Object?>>(
+      textEditingController: search,
+      focusNode: searchFocus,
+      displayStringForOption: (item) => (item['name'] ?? '').toString(),
+      optionsBuilder: (value) async {
+        final query = value.text.trim();
+        if (query.isEmpty) return const <Map<String, Object?>>[];
+        return StoreDb.instance.db.query('items',
+          where: 'lower(name) LIKE ? OR upper(code) LIKE ?',
+          whereArgs: ['%${query.toLowerCase()}%', '%${query.toUpperCase()}%'],
+          orderBy: 'name COLLATE NOCASE ASC', limit: 12);
+      },
+      onSelected: (item) {
+        search.text = (item['name'] ?? '').toString();
+        rate.text = '${item['rate'] ?? 0}';
         qtyFocus.requestFocus();
       },
-      decoration: const InputDecoration(labelText: 'Item name ya code / barcode enter karein', helperText: 'Code scan/enter karein: saved item aur rate load ho jayega.')),
+      fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
+        TextField(controller: controller, focusNode: focusNode,
+          textInputAction: TextInputAction.next,
+          onSubmitted: (_) async {
+            onFieldSubmitted();
+            final entered = controller.text.trim();
+            final found = await StoreDb.instance.db.query('items',
+              where: 'lower(name)=? OR upper(code)=?',
+              whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
+            if (found.isNotEmpty) {
+              controller.text = (found.first['name'] ?? '').toString();
+              rate.text = '${found.first['rate'] ?? 0}';
+            }
+            qtyFocus.requestFocus();
+          },
+          decoration: const InputDecoration(labelText: 'Item name ya code / barcode enter karein',
+            helperText: 'Naam ka hissa, exact item code ya barcode likhein; suggestion select karein.')),
+      optionsViewBuilder: (context, onSelected, options) {
+        final items = options.toList();
+        return Align(alignment: Alignment.topLeft, child: Material(elevation: 6,
+          child: ConstrainedBox(constraints: const BoxConstraints(maxHeight: 260),
+            child: ListView.builder(padding: EdgeInsets.zero, shrinkWrap: true,
+              itemCount: items.length, itemBuilder: (context, index) {
+                final item = items[index];
+                return ListTile(dense: true,
+                  title: Text((item['name'] ?? '').toString()),
+                  subtitle: Text('Code: ${item['code'] ?? '—'}  •  Rate: Rs ${item['rate'] ?? 0}'),
+                  onTap: () => onSelected(item));
+              }))));
+      },
+    ),
     Row(children: [
       Expanded(child: TextField(controller: qty, focusNode: qtyFocus, keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next, onSubmitted: (_) => rateFocus.requestFocus(),
