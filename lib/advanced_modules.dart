@@ -88,9 +88,14 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
           const SizedBox(height: 12),
           FilledButton.icon(onPressed: () => _printRateList(rows), icon: const Icon(Icons.picture_as_pdf), label: const Text('Share / Save A4 Rate List PDF')),
           const SizedBox(height: 8),
-            title: Text(widget.section == 'Stock History' ? "${x['itemName'] ?? 'Item'}  •  ${x['reason'] ?? ''}" : "${x['type'] ?? ''}  •  ${x['party'] ?? ''}"),
-            subtitle: Text(widget.section == 'Stock History' ? "${x['createdAt'] ?? ''}  |  Ref: ${x['reference'] ?? '-'}" : "${x['date'] ?? ''}  |  ${x['reference'] ?? ''}  |  ${x['detail'] ?? ''}"),
-            trailing: Text(widget.section == 'Stock History' ? "${(x['qtyDelta'] as num?)?.toString() ?? '0'}" : 'Rs ${money.format((x['amount'] as num?)?.toDouble() ?? 0)}'),
+          for (final x in rows)
+            Card(child: ListTile(
+              title: Text('${x['name'] ?? 'Item'}'),
+              subtitle: Text('Stock: ${x['stock'] ?? 0}'),
+              trailing: Text('Rs ${money.format((x['rate'] as num?)?.toDouble() ?? 0)}'),
+            )),
+        ]);
+      }
       if (widget.section == 'Reports') {
         return ListView(padding: const EdgeInsets.all(16), children: [
           Text('Business Reports', style: Theme.of(context).textTheme.headlineSmall),
