@@ -682,16 +682,16 @@ class _ItemsPageState extends State<ItemsPage> {
 
   List<Map<String, Object?>> _parsePdfItemRows(String text) {
     final result = <Map<String, Object?>>[];
-    for (final raw in text.split(RegExp(r'[\\r\\n]+'))) {
+    for (final raw in text.split(RegExp(r'[\r\n]+'))) {
       final line = raw.trim();
       if (line.isEmpty) continue;
       List<String> cells;
       if (line.contains('|')) { cells = line.split('|').map((e) => e.trim()).toList(); }
-      else if (line.contains('\\t')) { cells = line.split('\\t').map((e) => e.trim()).toList(); }
+      else if (line.contains('\t')) { cells = line.split('\t').map((e) => e.trim()).toList(); }
       else if (line.contains(';')) { cells = line.split(';').map((e) => e.trim()).toList(); }
-      else if (RegExp(r'\\s*,\\s*').hasMatch(line)) { cells = line.split(RegExp(r'\\s*,\\s*')).map((e) => e.trim()).toList(); }
+      else if (RegExp(r'\s*,\s*').hasMatch(line)) { cells = line.split(RegExp(r'\s*,\s*')).map((e) => e.trim()).toList(); }
       else {
-        final match = RegExp(r'^(.*?)\\s+([A-Za-z0-9_-]{3,})?\\s*([0-9,]+(?:\\.[0-9]+)?)\\s+([0-9,]+(?:\\.[0-9]+)?)
+        final match = RegExp(r'^(.*?)\s+([A-Za-z0-9_-]{3,})?\s*([0-9,]+(?:\.[0-9]+)?)\s+([0-9,]+(?:\.[0-9]+)?)
     final n = TextEditingController(text: '${item['name']}');
     final r = TextEditingController(text: '${item['rate']}');
     final st = TextEditingController(text: '${item['stock']}');
@@ -1086,7 +1086,7 @@ class _PrintSettingsPageState extends State<PrintSettingsPage> {
 }
 ).firstMatch(line);
         if (match != null) { cells = [match.group(1)!.trim(), match.group(2) ?? '', match.group(3)!, match.group(4)!]; }
-        else { final single = RegExp(r'^(.*?)\\s+([0-9,]+(?:\\.[0-9]+)?)
+        else { final single = RegExp(r'^(.*?)\s+([0-9,]+(?:\.[0-9]+)?)
     final n = TextEditingController(text: '${item['name']}');
     final r = TextEditingController(text: '${item['rate']}');
     final st = TextEditingController(text: '${item['stock']}');
@@ -1504,21 +1504,21 @@ class _PrintSettingsPageState extends State<PrintSettingsPage> {
       if (bytes == null) throw Exception('PDF file read nahi ho saki.');
       final document = PdfDocument(inputBytes: bytes);
       var extracted = '';
-      for (var i = 0; i < document.pages.count; i++) { extracted += document.pages[i].extractText() + '\\n'; }
+      for (var i = 0; i < document.pages.count; i++) { extracted += document.pages[i].extractText() + '\n'; }
       document.dispose();
       final parsed = _parsePdfItemRows(extracted);
       if (!mounted) return;
       if (parsed.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PDF se item list read nahi hui. Text-based PDF aur Name | Code | Rate | Stock format use karein; scanned PDF ke liye OCR chahiye.'))); return; }
       final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-        title: Text('PDF import preview (\${parsed.length} items)'),
+        title: Text('PDF import preview (${parsed.length} items)'),
         content: SizedBox(width: 560, height: 360, child: Column(children: [
           const Text('Save se pehle items aur rates check karein. Existing codes/names duplicate hon to skip honge.'),
           const SizedBox(height: 8),
           Expanded(child: ListView.builder(itemCount: parsed.length, itemBuilder: (_, i) {
             final item = parsed[i];
-            return ListTile(dense: true, title: Text('\${item['name']}'),
-              subtitle: Text('Code: \${item['code'].toString().isEmpty ? 'Auto' : item['code']}  •  Stock: \${item['stock']}'),
-              trailing: Text('Rs \${item['rate']}'));
+            return ListTile(dense: true, title: Text('${item['name']}'),
+              subtitle: Text('Code: ${item['code'].toString().isEmpty ? 'Auto' : item['code']}  •  Stock: ${item['stock']}'),
+              trailing: Text('Rs ${item['rate']}'));
           })),
         ])),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import items'))],
@@ -1537,8 +1537,8 @@ class _PrintSettingsPageState extends State<PrintSettingsPage> {
       }
       if (!mounted) return;
       setState(() {}); widget.onChanged();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF import complete: \$added added, \$skipped skipped.')));
-    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF import failed: \$e'))); }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF import complete: $added added, $skipped skipped.')));
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('PDF import failed: $e'))); }
   }
   Future<void> edit(Map<String, Object?> item) async {
     final n = TextEditingController(text: '${item['name']}');
