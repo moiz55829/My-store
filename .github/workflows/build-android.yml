@@ -22,6 +22,15 @@ jobs:
         run: |
           if [ -f android/app/build.gradle.kts ]; then sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts; fi
           if [ -f android/app/build.gradle ]; then sed -i 's/compileSdkVersion flutter.compileSdkVersion/compileSdkVersion 36/' android/app/build.gradle; fi
+      - name: Set compile SDK for Android plugins too
+        run: |
+          cat >> android/build.gradle.kts <<'EOF'
+          subprojects {
+              afterEvaluate {
+                  (extensions.findByName("android") as? com.android.build.gradle.BaseExtension)?.compileSdkVersion(36)
+              }
+          }
+          EOF
       - name: Get packages
         run: flutter pub get
       - name: Analyze
