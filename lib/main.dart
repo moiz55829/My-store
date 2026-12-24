@@ -21,7 +21,7 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 3,
+    db = await openDatabase(path, version: 4,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,6 +41,7 @@ class StoreDb {
           receiptNo TEXT, customer TEXT NOT NULL, amount REAL NOT NULL,
           method TEXT NOT NULL, note TEXT, createdAt TEXT NOT NULL)''');
         await _createAccountingTables(d);
+        await _createInvoiceLines(d);
       },
       onUpgrade: (d, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -79,6 +80,7 @@ class StoreDb {
           }
         }
         if (oldVersion < 3) await _createAccountingTables(d);
+        if (oldVersion < 4) await _createInvoiceLines(d);
       });
   }
 
@@ -115,6 +117,13 @@ class StoreDb {
       id INTEGER PRIMARY KEY AUTOINCREMENT, entryType TEXT NOT NULL,
       amount REAL NOT NULL, method TEXT NOT NULL, reference TEXT,
       note TEXT, createdAt TEXT NOT NULL)''');
+  }
+
+  static Future<void> _createInvoiceLines(DatabaseExecutor d) async {
+    await d.execute('''CREATE TABLE IF NOT EXISTS invoice_lines(
+      id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER NOT NULL,
+      itemId INTEGER, item TEXT NOT NULL, qty REAL NOT NULL,
+      rate REAL NOT NULL, total REAL NOT NULL)''');
   }
 
   Future<List<Map<String, Object?>>> rows(String table) =>
@@ -219,6 +228,71 @@ class StoreDb {
       }
       await _audit(txn, 'SALE_CREATED',
         '$number; party=$party; item=$itemName; qty=$qty; total=$total; received=$paid; due=$due');
+    });
+  }
+
+  Future<void> makeMultiSale({
+    required String customer,
+    required List<Map<String, Object?>> lines,
+    required double received,
+  }) async {
+    final party = customer.trim().isEmpty ? 'Walk-in Customer' : customer.trim();
+    if (lines.isEmpty || !received.isFinite || received < 0) {
+      throw ArgumentError('Invoice items and a valid received amount are required.');
+    }
+    final normalized = <Map<String, Object?>>[];
+    double total = 0;
+    for (final line in lines) {
+      final name = (line['item'] ?? '').toString().trim();
+      final qty = (line['qty'] as num?)?.toDouble() ?? 0;
+      final rate = (line['rate'] as num?)?.toDouble() ?? 0;
+      if (name.isEmpty || qty <= 0 || rate < 0 || !qty.isFinite || !rate.isFinite) {
+        throw ArgumentError('Each invoice row needs an item, positive quantity and valid rate.');
+      }
+      final amount = qty * rate;
+      if (!amount.isFinite) throw ArgumentError('Invalid line total.');
+      total += amount;
+      normalized.add({'item': name, 'qty': qty, 'rate': rate, 'total': amount});
+    }
+    if (!total.isFinite) throw ArgumentError('Invoice total is invalid.');
+    final paid = received.clamp(0.0, total);
+    final due = total - paid;
+    await db.transaction((txn) async {
+      final count = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM invoices')) ?? 0;
+      final number = 'MS-${(count + 1).toString().padLeft(5, '0')}';
+      await _ensureParty(txn, party);
+      final invoiceId = await txn.insert('invoices', {
+        'number': number, 'customer': party,
+        'item': normalized.map((x) => x['item']).join(', '),
+        'qty': normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
+        'rate': total / normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
+        'total': total, 'paid': paid, 'due': due,
+        'paymentType': due == 0 ? 'Cash' : 'Credit',
+        'createdAt': DateTime.now().toIso8601String(),
+      });
+      for (final line in normalized) {
+        final found = await txn.query('items',
+          where: 'lower(name)=?', whereArgs: [(line['item'] as String).toLowerCase()], limit: 1);
+        final itemId = found.isEmpty ? null : found.first['id'] as int;
+        await txn.insert('invoice_lines', {
+          'invoiceId': invoiceId, 'itemId': itemId, 'item': line['item'],
+          'qty': line['qty'], 'rate': line['rate'], 'total': line['total'],
+        });
+        if (itemId != null) {
+          await txn.rawUpdate('UPDATE items SET stock=stock-? WHERE id=?', [line['qty'], itemId]);
+          await txn.insert('stock_movements', {
+            'itemId': itemId, 'itemName': line['item'], 'qtyDelta': -(line['qty'] as double),
+            'reason': 'Sale', 'reference': number,
+            'createdAt': DateTime.now().toIso8601String(),
+          });
+        }
+      }
+      if (due > 0) {
+        await txn.rawUpdate('UPDATE customers SET balance=balance+? WHERE name=?', [due, party]);
+        await txn.insert('party_ledger', {'partyName': party, 'amount': due,
+          'entryType': 'Sale due', 'reference': number, 'createdAt': DateTime.now().toIso8601String()});
+      }
+      await _audit(txn, 'SALE_CREATED', '$number; party=$party; lines=${normalized.length}; total=$total; paid=$paid; due=$due');
     });
   }
 
@@ -523,50 +597,109 @@ class _ItemsPageState extends State<ItemsPage> {
 class SalePage extends StatefulWidget {
   final VoidCallback onChanged;
   const SalePage({required this.onChanged, super.key});
-  @override
-  State<SalePage> createState()=>_SalePageState();
+  @override State<SalePage> createState() => _SalePageState();
 }
-class _SalePageState extends State<SalePage>{
-  final customer=TextEditingController(text:'Walk-in Customer'),item=TextEditingController(),qty=TextEditingController(text:'1'),rate=TextEditingController(text:'0'),received=TextEditingController(text:'0');
-  String payment='Cash';String message=''; Map<String, Object?>? savedInvoice;
-  @override
-  void dispose(){customer.dispose();item.dispose();qty.dispose();rate.dispose();received.dispose();super.dispose();}
-  Future<void> save() async {
-    final q=double.tryParse(qty.text)??0,r=double.tryParse(rate.text)??0,rec=double.tryParse(received.text)??0;
-    if(item.text.trim().isEmpty||q<=0){setState(()=>message='Item name aur quantity (zero se zyada) enter karein.');return;}
-    await StoreDb.instance.makeSale(customer:customer.text.trim().isEmpty?'Walk-in Customer':customer.text.trim(),item:item.text.trim(),qty:q,rate:r,paymentType:payment,received:rec);
-    final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
-    setState(() {
-      message = latest.isEmpty ? 'Invoice saved.' : 'Invoice ${latest.first['number']} saved. Print button se receipt nikaal sakte hain.';
-      savedInvoice = latest.isEmpty ? null : latest.first;
-    });
-    widget.onChanged();
+class _SalePageState extends State<SalePage> {
+  final customer = TextEditingController(text: 'Walk-in Customer');
+  final search = TextEditingController();
+  final qty = TextEditingController(text: '0');
+  final rate = TextEditingController(text: '0');
+  final received = TextEditingController(text: '0');
+  final qtyFocus = FocusNode();
+  final rateFocus = FocusNode();
+  final searchFocus = FocusNode();
+  final List<Map<String, Object?>> lines = [];
+  String message = '';
+  Map<String, Object?>? savedInvoice;
+  double get total => lines.fold<double>(0, (v, x) => v + (x['total'] as double));
+  @override void dispose() {
+    customer.dispose(); search.dispose(); qty.dispose(); rate.dispose(); received.dispose();
+    qtyFocus.dispose(); rateFocus.dispose(); searchFocus.dispose(); super.dispose();
   }
-  @override
-  Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
-    const Text('Sale invoice',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
-    TextField(controller:customer,decoration:const InputDecoration(labelText:'Customer / Party')),
-    TextField(controller:item,decoration:const InputDecoration(labelText:'Item name')),
-    TextField(controller:qty,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Quantity')),
-    TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Rate (PKR)')),
-    DropdownButtonFormField<String>(value:payment,decoration:const InputDecoration(labelText:'Payment type'),items:const[
-      DropdownMenuItem(value:'Cash',child:Text('Cash')),
-      DropdownMenuItem(value:'Credit',child:Text('Credit')),
-    ],onChanged:(v)=>setState(()=>payment=v??'Cash')),
-    if(payment=='Credit') TextField(controller:received,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Received amount')),
-    const Padding(padding:EdgeInsets.only(top:8),child:Text('Stock check billing ko block nahi karta — zero stock par bhi invoice save ho sakta hai.',style:TextStyle(color:Colors.green))),
-    FilledButton(onPressed:save,child:const Text('Save sale invoice')),
-    if(message.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(message)),
-    if(savedInvoice != null) ...[
-      FilledButton.tonalIcon(
-        onPressed: () async { final profile = await InvoicePrintProfile.load(); await InvoicePrinter.printSale(invoice: savedInvoice!, profile: profile); },
-        icon: const Icon(Icons.print), label: const Text('Print latest invoice')),
-      FilledButton.icon(
-        onPressed: () async {
-          final profile = await InvoicePrintProfile.load();
-          await InvoicePrinter.shareSale(invoice: savedInvoice!, profile: profile);
-        },
-        icon: const Icon(Icons.picture_as_pdf), label: const Text('Share invoice PDF on WhatsApp')),
+  Future<void> addLine() async {
+    final q = double.tryParse(qty.text) ?? 0, r = double.tryParse(rate.text) ?? 0;
+    final name = search.text.trim();
+    if (name.isEmpty || q <= 0 || r < 0) {
+      setState(() => message = 'Item select/name, positive quantity aur valid rate enter karein.');
+      return;
+    }
+    final index = lines.indexWhere((x) => (x['item'] as String).toLowerCase() == name.toLowerCase());
+    setState(() {
+      if (index >= 0) {
+        final old = lines[index];
+        final newQty = (old['qty'] as double) + q;
+        lines[index] = {...old, 'qty': newQty, 'total': newQty * (old['rate'] as double)};
+      } else {
+        lines.add({'item': name, 'qty': q, 'rate': r, 'total': q * r});
+      }
+      search.clear(); qty.text = '0'; rate.text = '0'; message = '';
+    });
+    searchFocus.requestFocus();
+  }
+  Future<void> save() async {
+    if (lines.isEmpty) { setState(() => message = 'Invoice mein kam az kam aik item add karein.'); return; }
+    final rec = double.tryParse(received.text) ?? 0;
+    try {
+      await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: rec);
+      final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
+      if (latest.isNotEmpty) {
+        final invoice = Map<String, Object?>.from(latest.first);
+        invoice['lines'] = await StoreDb.instance.db.query('invoice_lines',
+          where: 'invoiceId=?', whereArgs: [invoice['id']], orderBy: 'item COLLATE NOCASE ASC');
+        setState(() { savedInvoice = invoice; message = 'Invoice ${invoice['number']} saved successfully.'; });
+      }
+      widget.onChanged();
+    } catch (e) { setState(() => message = 'Invoice save failed: $e'); }
+  }
+  @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
+    const Text('Sale invoice', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+    TextField(controller: customer, decoration: const InputDecoration(labelText: 'Customer / Party')),
+    const SizedBox(height: 8),
+    const Text('Add invoice item', style: TextStyle(fontWeight: FontWeight.bold)),
+    TextField(controller: search, focusNode: searchFocus, textInputAction: TextInputAction.next,
+      onSubmitted: (_) => qtyFocus.requestFocus(),
+      decoration: const InputDecoration(labelText: 'Item name (type exact saved item or any name)')),
+    Row(children: [
+      Expanded(child: TextField(controller: qty, focusNode: qtyFocus, keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.next, onSubmitted: (_) => rateFocus.requestFocus(),
+        decoration: const InputDecoration(labelText: 'Quantity'))),
+      const SizedBox(width: 8),
+      Expanded(child: TextField(controller: rate, focusNode: rateFocus, keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done, onSubmitted: (_) => addLine(),
+        decoration: const InputDecoration(labelText: 'Rate (PKR)'))),
+    ]),
+    const SizedBox(height: 8),
+    FilledButton.icon(onPressed: addLine, icon: const Icon(Icons.add), label: const Text('Add item to invoice')),
+    const SizedBox(height: 10),
+    Card(child: Column(children: [
+      const ListTile(title: Text('Invoice items')),
+      if (lines.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('No items added yet.'))
+      else ...List.generate(lines.length, (i) {
+        final x = lines[i];
+        return ListTile(title: Text('${x['item']}'),
+          subtitle: Text('${x['qty']} × Rs ${x['rate']}'),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Rs ${(x['total'] as double).toStringAsFixed(2)}'),
+            IconButton(tooltip: 'Remove item', icon: const Icon(Icons.close), onPressed: () => setState(() => lines.removeAt(i))),
+          ]));
+      }),
+      ListTile(title: const Text('Invoice total', style: TextStyle(fontWeight: FontWeight.bold)),
+        trailing: Text('Rs ${total.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold))),
+    ])),
+    TextField(controller: received, keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: 'Amount received (PKR)', helperText: 'Full cash payment ke liye total amount; credit/partial ke liye received amount.')),
+    const Text('Zero stock par bhi billing allowed hai.'),
+    FilledButton(onPressed: save, child: const Text('Save sale invoice')),
+    if (message.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(message)),
+    if (savedInvoice != null) ...[
+      FilledButton.tonalIcon(onPressed: () async {
+        final profile = await InvoicePrintProfile.load();
+        await InvoicePrinter.printSale(invoice: savedInvoice!, profile: profile);
+      }, icon: const Icon(Icons.print), label: const Text('Print latest invoice')),
+      FilledButton.icon(onPressed: () async {
+        final profile = await InvoicePrintProfile.load();
+        await InvoicePrinter.shareSale(invoice: savedInvoice!, profile: profile);
+      }, icon: const Icon(Icons.picture_as_pdf), label: const Text('Share invoice PDF')),
     ],
   ]);
 }
