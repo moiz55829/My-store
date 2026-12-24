@@ -381,9 +381,64 @@ class MyStoreApp extends StatelessWidget {
     title: 'My Store',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff174a9c)),
       useMaterial3: true,
+      brightness: Brightness.light,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xff174a9c),
+        primary: const Color(0xff174a9c),
+        secondary: const Color(0xffd6a640),
+        surface: Colors.white,
+      ),
       scaffoldBackgroundColor: const Color(0xfff4f7fc),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: Color(0xff102b67),
+        foregroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: false,
+      ),
+      cardTheme: CardThemeData(
+        color: Colors.white,
+        elevation: 1,
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xffe7edf6)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xffdce4f0)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xffdce4f0)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(color: Color(0xff174a9c), width: 1.6),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: const Color(0xff174a9c),
+          foregroundColor: Colors.white,
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xffe7eefb),
+        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
+          TextStyle(fontSize: 11, fontWeight: states.contains(WidgetState.selected)
+            ? FontWeight.w800 : FontWeight.w500)),
+      ),
     ),
     home: const HomePage(),
   );
@@ -436,6 +491,34 @@ class _HomePageState extends State<HomePage> {
     const BackupRestorePage(),
   ];
 
+  Widget _desktopNavItem(int index, IconData icon, String label) {
+    final selected = tab == index;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: selected ? const Color(0xff294d8e) : Colors.transparent,
+        borderRadius: BorderRadius.circular(11),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(11),
+          onTap: () => setState(() => tab = index),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+            child: Row(children: [
+              Icon(icon, size: 19,
+                color: selected ? const Color(0xffffc857) : const Color(0xffc5d4f2)),
+              const SizedBox(width: 12),
+              Expanded(child: Text(label, style: TextStyle(
+                color: selected ? Colors.white : const Color(0xffc5d4f2),
+                fontSize: 12,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500))),
+              if (selected) const Icon(Icons.chevron_right, size: 16, color: Color(0xffffc857)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _selectMobile(int index) {
     if (index == 4) {
       showModalBottomSheet<void>(
@@ -477,20 +560,50 @@ class _HomePageState extends State<HomePage> {
       ),
       body: desktop
         ? Row(children: [
-            Container(width: 238, color: const Color(0xff102b67), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Padding(padding: EdgeInsets.fromLTRB(20, 22, 16, 12), child: Text('WORKSPACE', style: TextStyle(color: Color(0xff9eb7e9), fontSize: 10, letterSpacing: 1.5, fontWeight: FontWeight.bold))),
-              Expanded(child: NavigationRail(
-                backgroundColor: const Color(0xff102b67), extended: true, minExtendedWidth: 238,
-                selectedIndex: tab, onDestinationSelected: (v) => setState(() => tab = v),
-                indicatorColor: const Color(0xff294d8e),
-                selectedIconTheme: const IconThemeData(color: Color(0xffffc857)),
-                unselectedIconTheme: const IconThemeData(color: Color(0xffc5d4f2)),
-                selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-                unselectedLabelTextStyle: const TextStyle(color: Color(0xffc5d4f2)),
-                destinations: _destinations,
-              )),
-              const Padding(padding: EdgeInsets.all(18), child: Text('Modern Blue  •  Project 1', style: TextStyle(color: Color(0xff9eb7e9), fontSize: 11))),
-            ])),
+            Container(
+              width: 226,
+              color: const Color(0xff102b67),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 20, 16, 10),
+                  child: Text('WORKSPACE', style: TextStyle(
+                    color: Color(0xff9eb7e9), fontSize: 10,
+                    letterSpacing: 1.5, fontWeight: FontWeight.bold)),
+                ),
+                Expanded(child: ListView(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+                  children: [
+                    _desktopNavItem(0, Icons.dashboard_outlined, 'Dashboard'),
+                    _desktopNavItem(1, Icons.inventory_2_outlined, 'Inventory'),
+                    _desktopNavItem(2, Icons.receipt_long_outlined, 'Sale invoice'),
+                    const Padding(padding: EdgeInsets.fromLTRB(12, 18, 8, 6),
+                      child: Text('PARTIES & ACCOUNTS', style: TextStyle(
+                        color: Color(0xff819dce), fontSize: 9,
+                        letterSpacing: 1.1, fontWeight: FontWeight.w800))),
+                    _desktopNavItem(3, Icons.people_outline, 'Parties'),
+                    _desktopNavItem(4, Icons.payments_outlined, 'Payments'),
+                    _desktopNavItem(6, Icons.account_balance_wallet_outlined, 'Purchases & accounts'),
+                    const Padding(padding: EdgeInsets.fromLTRB(12, 18, 8, 6),
+                      child: Text('MANAGEMENT', style: TextStyle(
+                        color: Color(0xff819dce), fontSize: 9,
+                        letterSpacing: 1.1, fontWeight: FontWeight.w800))),
+                    _desktopNavItem(7, Icons.swap_vert_circle_outlined, 'Stock History'),
+                    _desktopNavItem(8, Icons.history, 'Full History'),
+                    _desktopNavItem(9, Icons.bar_chart_outlined, 'Reports'),
+                    _desktopNavItem(10, Icons.picture_as_pdf_outlined, 'Rate List PDF'),
+                    const Padding(padding: EdgeInsets.fromLTRB(12, 18, 8, 6),
+                      child: Text('SETTINGS', style: TextStyle(
+                        color: Color(0xff819dce), fontSize: 9,
+                        letterSpacing: 1.1, fontWeight: FontWeight.w800))),
+                    _desktopNavItem(5, Icons.print_outlined, 'Print settings'),
+                    _desktopNavItem(11, Icons.backup_outlined, 'Backup & Restore'),
+                  ],
+                )),
+                const Padding(padding: EdgeInsets.all(16), child: Text(
+                  'Modern Blue  •  Project 1',
+                  style: TextStyle(color: Color(0xff9eb7e9), fontSize: 11))),
+              ]),
+            ),
             const VerticalDivider(width: 1, thickness: 1, color: Color(0xffe3e9f3)),
             Expanded(child: ColoredBox(color: const Color(0xfff4f7fc), child: pages[tab])),
           ])
