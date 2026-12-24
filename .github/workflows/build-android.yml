@@ -25,16 +25,9 @@ jobs:
       - name: Set compile SDK for Android plugins too
         run: |
           cat >> android/build.gradle.kts <<'EOF'
-          subprojects {
-              plugins.withId("com.android.application") {
-                  extensions.configure<com.android.build.gradle.BaseExtension>("android") {
-                      compileSdkVersion(36)
-                  }
-              }
-              plugins.withId("com.android.library") {
-                  extensions.configure<com.android.build.gradle.BaseExtension>("android") {
-                      compileSdkVersion(36)
-                  }
+          gradle.projectsEvaluated {
+              allprojects {
+                  extensions.findByType(com.android.build.gradle.BaseExtension)?.compileSdkVersion(36)
               }
           }
           EOF
