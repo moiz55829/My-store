@@ -648,11 +648,35 @@ class _SalePageState extends State<SalePage> {
   String message = '';
   String paymentType = 'Cash';
   String paymentMethod = 'Cash';
+  String lastRateHint = '';
   Map<String, Object?>? savedInvoice;
   double get total => lines.fold<double>(0, (v, x) => v + (x['total'] as double));
   @override void dispose() {
     customer.dispose(); search.dispose(); qty.dispose(); rate.dispose(); received.dispose();
     qtyFocus.dispose(); rateFocus.dispose(); searchFocus.dispose(); super.dispose();
+  }
+  Future<void> loadLastPartyRate(String itemName) async {
+    final party = customer.text.trim();
+    if (party.isEmpty || itemName.trim().isEmpty) {
+      if (mounted) setState(() => lastRateHint = '');
+      return;
+    }
+    final rows = await StoreDb.instance.db.rawQuery('''
+      SELECT il.rate, i.number, i.createdAt
+      FROM invoice_lines il INNER JOIN invoices i ON i.id=il.invoiceId
+      WHERE lower(i.customer)=? AND lower(il.item)=?
+      ORDER BY i.id DESC LIMIT 1
+    ''', [party.toLowerCase(), itemName.trim().toLowerCase()]);
+    if (!mounted) return;
+    if (rows.isEmpty) {
+      setState(() => lastRateHint = 'Is customer ka is item ka previous rate record nahi mila.');
+    } else {
+      final row = rows.first;
+      final date = DateFormat('dd MMM yyyy').format(
+        DateTime.tryParse('${row['createdAt']}') ?? DateTime.now());
+      setState(() => lastRateHint =
+        'Customer last rate: Rs ${row['rate']}  •  ${row['number']}  •  $date');
+    }
   }
   Future<void> addLine() async {
     final q = double.tryParse(qty.text) ?? 0, r = double.tryParse(rate.text) ?? 0;
@@ -703,7 +727,7 @@ class _SalePageState extends State<SalePage> {
   }
   @override Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(16), children: [
     const Text('Sale invoice', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-    TextField(controller: customer, decoration: const InputDecoration(labelText: 'Customer / Party')),
+    TextField(controller: customer, onChanged: (_) { if (search.text.trim().isNotEmpty) loadLastPartyRate(search.text.trim()); }, decoration: const InputDecoration(labelText: 'Customer / Party')),
     const SizedBox(height: 8),
     const Text('Add invoice item', style: TextStyle(fontWeight: FontWeight.bold)),
     RawAutocomplete<Map<String, Object?>>(
@@ -721,6 +745,7 @@ class _SalePageState extends State<SalePage> {
       onSelected: (item) {
         search.text = (item['name'] ?? '').toString();
         rate.text = '${item['rate'] ?? 0}';
+        loadLastPartyRate((item['name'] ?? '').toString());
         qtyFocus.requestFocus();
       },
       fieldViewBuilder: (context, controller, focusNode, onFieldSubmitted) =>
@@ -754,6 +779,9 @@ class _SalePageState extends State<SalePage> {
               }))));
       },
     ),
+    if (lastRateHint.isNotEmpty)
+      Padding(padding: const EdgeInsets.only(top: 4, bottom: 6),
+        child: Text(lastRateHint, style: const TextStyle(color: Colors.blueGrey, fontSize: 12))),
     Row(children: [
       Expanded(child: TextField(controller: qty, focusNode: qtyFocus, keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next, onSubmitted: (_) => rateFocus.requestFocus(),
