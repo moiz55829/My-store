@@ -24,7 +24,12 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
       await t.insert('suppliers',{'name':supplier,'balance':0},conflictAlgorithm:ConflictAlgorithm.ignore);
       final found=await t.query('items',where:'lower(name)=?',whereArgs:[item.toLowerCase()],limit:1);
       int id;
-      if(found.isEmpty){id=await t.insert('items',{'name':item,'rate':rate,'stock':qty});}
+      if(found.isEmpty){
+        final nextId = Sqflite.firstIntValue(
+          await t.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM items')) ?? 1;
+        final generatedCode = 'ITM-${nextId.toString().padLeft(6, '0')}';
+        id=await t.insert('items',{'name':item,'code':generatedCode,'rate':rate,'stock':qty});
+      }
       else{id=found.first['id'] as int;await t.rawUpdate('UPDATE items SET stock=stock+? WHERE id=?',[qty,id]);}
       await t.insert('purchases',{'number':ref,'supplier':supplier,'item':item,'qty':qty,'rate':rate,'total':total,'paid':received,'due':due,'createdAt':now});
       await t.insert('stock_movements',{'itemId':id,'itemName':item,'qtyDelta':qty,'reason':'Purchase','reference':ref,'createdAt':now});
