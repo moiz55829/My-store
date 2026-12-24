@@ -39,12 +39,12 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
         final customers = await db.rawQuery('SELECT COALESCE(SUM(balance),0) v, COUNT(*) c FROM customers');
         final suppliers = await db.rawQuery('SELECT COALESCE(SUM(balance),0) v, COUNT(*) c FROM suppliers');
         return [
-          {'label':'Sales total', 'value':sales.first['v'], 'note':'\${sales.first['c']} invoices'},
+          {'label':'Sales total', 'value':sales.first['v'], 'note':'${sales.first['c']} invoices'},
           {'label':'Cash received on sales', 'value':sales.first['p'], 'note':'Recorded at invoice creation'},
-          {'label':'Customer outstanding', 'value':customers.first['v'], 'note':'\${customers.first['c']} customer accounts'},
-          {'label':'Purchases total', 'value':purchases.first['v'], 'note':'\${purchases.first['c']} purchase entries'},
-          {'label':'Supplier outstanding', 'value':suppliers.first['v'], 'note':'\${suppliers.first['c']} supplier accounts'},
-          {'label':'Expenses total', 'value':expenses.first['v'], 'note':'\${expenses.first['c']} expense entries'},
+          {'label':'Customer outstanding', 'value':customers.first['v'], 'note':'${customers.first['c']} customer accounts'},
+          {'label':'Purchases total', 'value':purchases.first['v'], 'note':'${purchases.first['c']} purchase entries'},
+          {'label':'Supplier outstanding', 'value':suppliers.first['v'], 'note':'${suppliers.first['c']} supplier accounts'},
+          {'label':'Expenses total', 'value':expenses.first['v'], 'note':'${expenses.first['c']} expense entries'},
           {'label':'Purchase dues', 'value':purchases.first['d'], 'note':'Unpaid purchase amount'},
         ];
       case 'Rate List':
@@ -61,11 +61,11 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
       build: (_) => [
         pw.Text('MY STORE — PROJECT 1', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 5),
-        pw.Text('Item Rate List     Date: \${DateFormat('dd MMM yyyy').format(DateTime.now())}'),
+        pw.Text('Item Rate List     Date: ${DateFormat('dd MMM yyyy').format(DateTime.now())}'),
         pw.SizedBox(height: 14),
         pw.TableHelper.fromTextArray(
           headers: ['#', 'Item name', 'Selling rate (PKR)', 'Stock'],
-          data: [for (var i=0;i<rows.length;i++) [ '\${i+1}', '\${rows[i]['name'] ?? ''}', money.format((rows[i]['rate'] as num?)?.toDouble() ?? 0), '\${rows[i]['stock'] ?? 0}' ]],
+          data: [for (var i=0;i<rows.length;i++) [ '${i+1}', '${rows[i]['name'] ?? ''}', money.format((rows[i]['rate'] as num?)?.toDouble() ?? 0), '${rows[i]['stock'] ?? 0}' ]],
           headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
           cellAlignment: pw.Alignment.centerLeft,
         ),
@@ -79,7 +79,7 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
     future: future,
     builder: (context, snap) {
       if (snap.connectionState != ConnectionState.done) return const Center(child: CircularProgressIndicator());
-      if (snap.hasError) return Center(child: Text('Could not load \${widget.section}: \${snap.error}'));
+      if (snap.hasError) return Center(child: Text('Could not load ${widget.section}: ${snap.error}'));
       final rows = snap.data ?? [];
       if (widget.section == 'Rate List') {
         return ListView(padding: const EdgeInsets.all(16), children: [
@@ -88,32 +88,32 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
           const SizedBox(height: 12),
           FilledButton.icon(onPressed: () => _printRateList(rows), icon: const Icon(Icons.picture_as_pdf), label: const Text('Share / Save A4 Rate List PDF')),
           const SizedBox(height: 8),
-          for (final x in rows) Card(child: ListTile(title: Text('\${x['name']}'), subtitle: Text('Stock: \${x['stock'] ?? 0}'), trailing: Text('Rs \${money.format((x['rate'] as num?)?.toDouble() ?? 0)}'))),
-        ]);
-      }
+            title: Text(widget.section == 'Stock History' ? "${x['itemName'] ?? 'Item'}  •  ${x['reason'] ?? ''}" : "${x['type'] ?? ''}  •  ${x['party'] ?? ''}"),
+            subtitle: Text(widget.section == 'Stock History' ? "${x['createdAt'] ?? ''}  |  Ref: ${x['reference'] ?? '-'}" : "${x['date'] ?? ''}  |  ${x['reference'] ?? ''}  |  ${x['detail'] ?? ''}"),
+            trailing: Text(widget.section == 'Stock History' ? "${(x['qtyDelta'] as num?)?.toString() ?? '0'}" : 'Rs ${money.format((x['amount'] as num?)?.toDouble() ?? 0)}'),
       if (widget.section == 'Reports') {
         return ListView(padding: const EdgeInsets.all(16), children: [
           Text('Business Reports', style: Theme.of(context).textTheme.headlineSmall),
           const Text('Current all-time totals from saved local records. These are not yet date-filtered or a verified gross-profit report.'),
           const SizedBox(height: 12),
-          for (final x in rows) Card(child: ListTile(title: Text('\${x['label']}'), subtitle: Text('\${x['note']}'), trailing: Text('Rs \${money.format((x['value'] as num?)?.toDouble() ?? 0)}', style: const TextStyle(fontWeight: FontWeight.bold)))),
+          for (final x in rows) Card(child: ListTile(title: Text('${x['label']}'), subtitle: Text('${x['note']}'), trailing: Text('Rs ${money.format((x['value'] as num?)?.toDouble() ?? 0)}', style: const TextStyle(fontWeight: FontWeight.bold)))),
         ]);
       }
-      if (rows.isEmpty) return Center(child: Text('No \${widget.section.toLowerCase()} records yet.'));
+      if (rows.isEmpty) return Center(child: Text('No ${widget.section.toLowerCase()} records yet.'));
       return ListView(padding: const EdgeInsets.all(12), children: [
         Text(widget.section, style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 8),
         for (final x in rows)
           Card(child: ListTile(
             title: Text(widget.section == 'Stock History'
-              ? '\${x['itemName'] ?? 'Item'}  •  \${x['reason'] ?? ''}'
-              : '\${x['type'] ?? ''}  •  \${x['party'] ?? ''}'),
+              ? '${x['itemName'] ?? 'Item'}  •  ${x['reason'] ?? ''}'
+              : '${x['type'] ?? ''}  •  ${x['party'] ?? ''}'),
             subtitle: Text(widget.section == 'Stock History'
-              ? '\${x['createdAt'] ?? ''}  |  Ref: \${x['reference'] ?? '-'}'
-              : '\${x['date'] ?? ''}  |  \${x['reference'] ?? ''}  |  \${x['detail'] ?? ''}'),
+              ? '${x['createdAt'] ?? ''}  |  Ref: ${x['reference'] ?? '-'}'
+              : '${x['date'] ?? ''}  |  ${x['reference'] ?? ''}  |  ${x['detail'] ?? ''}'),
             trailing: Text(widget.section == 'Stock History'
-              ? '\${(x['qtyDelta'] as num?)?.toString() ?? '0'}'
-              : 'Rs \${money.format((x['amount'] as num?)?.toDouble() ?? 0)}'),
+              ? '${(x['qtyDelta'] as num?)?.toString() ?? '0'}'
+              : 'Rs ${money.format((x['amount'] as num?)?.toDouble() ?? 0)}'),
           )),
       ]);
     },
