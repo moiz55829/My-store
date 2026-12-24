@@ -498,7 +498,7 @@ class _PaymentsPageState extends State<PaymentsPage>{
   final a=double.tryParse(amount.text)??0;if(customer.text.trim().isEmpty||a<=0){setState(()=>msg='Customer aur valid amount enter karein.');return;}
   await StoreDb.instance.receivePayment(customer.text.trim(),a,method,note.text.trim());
   final latest=await StoreDb.instance.db.query('payments',orderBy:'id DESC',limit:1);
-  setState(()=>{msg='Payment receipt entry saved.',savedPayment=latest.isEmpty?null:latest.first});
+  setState(() { msg='Payment receipt entry saved.'; savedPayment=latest.isEmpty?null:latest.first; });
   widget.onChanged();
  }
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
