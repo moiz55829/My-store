@@ -456,9 +456,17 @@ class _SalePageState extends State<SalePage>{
     const Padding(padding:EdgeInsets.only(top:8),child:Text('Stock check billing ko block nahi karta — zero stock par bhi invoice save ho sakta hai.',style:TextStyle(color:Colors.green))),
     FilledButton(onPressed:save,child:const Text('Save sale invoice')),
     if(message.isNotEmpty) Padding(padding:const EdgeInsets.all(8),child:Text(message)),
-    if(savedInvoice != null) FilledButton.tonalIcon(
-      onPressed: () async { final profile = await InvoicePrintProfile.load(); await InvoicePrinter.printSale(invoice: savedInvoice!, profile: profile); },
-      icon: const Icon(Icons.print), label: const Text('Print latest invoice / Save PDF')),
+    if(savedInvoice != null) ...[
+      FilledButton.tonalIcon(
+        onPressed: () async { final profile = await InvoicePrintProfile.load(); await InvoicePrinter.printSale(invoice: savedInvoice!, profile: profile); },
+        icon: const Icon(Icons.print), label: const Text('Print latest invoice')),
+      FilledButton.icon(
+        onPressed: () async {
+          final profile = await InvoicePrintProfile.load();
+          await InvoicePrinter.shareSale(invoice: savedInvoice!, profile: profile);
+        },
+        icon: const Icon(Icons.picture_as_pdf), label: const Text('Share invoice PDF on WhatsApp')),
+    ],
   ]);
 }
 
