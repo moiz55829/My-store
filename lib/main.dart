@@ -670,10 +670,17 @@ class _SalePageState extends State<SalePage> {
     if (lines.isEmpty) { setState(() => message = 'Invoice mein kam az kam aik item add karein.'); return; }
     final rec = double.tryParse(received.text) ?? 0;
     try {
+      final partyName = customer.text.trim().isEmpty ? 'Walk-in Customer' : customer.text.trim();
+      final partyBefore = await StoreDb.instance.db.query('customers', columns: ['balance'],
+        where: 'name=?', whereArgs: [partyName], limit: 1);
+      final previousBalance = partyBefore.isEmpty ? 0.0 :
+        ((partyBefore.first['balance'] as num?)?.toDouble() ?? 0.0);
       await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: paymentType == 'Cash' ? total : rec);
       final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
       if (latest.isNotEmpty) {
         final invoice = Map<String, Object?>.from(latest.first);
+        invoice['previousBalance'] = previousBalance;
+        invoice['totalPayable'] = previousBalance + ((invoice['due'] as num?)?.toDouble() ?? 0.0);
         invoice['lines'] = await StoreDb.instance.db.query('invoice_lines',
           where: 'invoiceId=?', whereArgs: [invoice['id']], orderBy: 'item COLLATE NOCASE ASC');
         setState(() { savedInvoice = invoice; message = 'Invoice ${invoice['number']} saved successfully.'; });
