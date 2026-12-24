@@ -144,6 +144,30 @@ class StoreDb {
     });
   }
 
+  Future<void> updateItem(int id, String name, double rate, double stock) async {
+    if (name.trim().isEmpty || rate < 0 || !rate.isFinite || !stock.isFinite) {
+      throw ArgumentError('Invalid item details.');
+    }
+    await db.transaction((txn) async {
+      final oldRows = await txn.query('items', where: 'id = ?', whereArgs: [id], limit: 1);
+      if (oldRows.isEmpty) throw StateError('Item not found.');
+      final old = oldRows.first;
+      final oldStock = (old['stock'] as num).toDouble();
+      await txn.update('items', {'name': name.trim(), 'rate': rate, 'stock': stock},
+        where: 'id = ?', whereArgs: [id]);
+      final delta = stock - oldStock;
+      if (delta != 0) {
+        await txn.insert('stock_movements', {
+          'itemId': id, 'itemName': name.trim(), 'qtyDelta': delta,
+          'reason': 'Manual stock adjustment',
+          'createdAt': DateTime.now().toIso8601String(),
+        });
+      }
+      await _audit(txn, 'ITEM_UPDATED',
+        'id=$id; ${old['name']} -> ${name.trim()}; rate ${old['rate']} -> $rate; stock $oldStock -> $stock');
+    });
+  }
+
   Future<void> addCustomer(String name) async {
     if (name.trim().isEmpty) throw ArgumentError('Customer name is required.');
     await db.transaction((txn) async {
@@ -389,33 +413,110 @@ class Dashboard extends StatelessWidget {
 class ItemsPage extends StatefulWidget {
   final VoidCallback onChanged;
   const ItemsPage({required this.onChanged, super.key});
-  @override
-  State<ItemsPage> createState() => _ItemsPageState();
+  @override State<ItemsPage> createState() => _ItemsPageState();
 }
 class _ItemsPageState extends State<ItemsPage> {
-  final name = TextEditingController(), rate = TextEditingController(), stock = TextEditingController(text: '0');
-  @override
-  void dispose(){name.dispose();rate.dispose();stock.dispose();super.dispose();}
+  final name = TextEditingController();
+  final rate = TextEditingController();
+  final stock = TextEditingController(text: '0');
+  final search = TextEditingController();
+  String filter = 'All';
+  @override void dispose() { name.dispose(); rate.dispose(); stock.dispose(); search.dispose(); super.dispose(); }
+
   Future<void> add() async {
-    if(name.text.trim().isEmpty) return;
-    await StoreDb.instance.addItem(name.text.trim(), double.tryParse(rate.text)??0, double.tryParse(stock.text)??0);
-    name.clear();rate.clear();stock.text='0';setState((){});widget.onChanged();
+    final r = double.tryParse(rate.text), st = double.tryParse(stock.text);
+    if (name.text.trim().isEmpty || r == null || st == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Item name, valid rate aur stock enter karein.')));
+      return;
+    }
+    try {
+      await StoreDb.instance.addItem(name.text.trim(), r, st);
+      name.clear(); rate.clear(); stock.text = '0';
+      setState(() {}); widget.onChanged();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Item save nahi hua: $e')));
+    }
   }
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
+
+  Future<void> edit(Map<String, Object?> item) async {
+    final n = TextEditingController(text: '${item['name']}');
+    final r = TextEditingController(text: '${item['rate']}');
+    final st = TextEditingController(text: '${item['stock']}');
+    final ok = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Edit item / stock adjustment'),
+      content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextField(controller: n, decoration: const InputDecoration(labelText: 'Item name')),
+        TextField(controller: r, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Selling rate (PKR)')),
+        TextField(controller: st, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Actual stock')),
+        const SizedBox(height: 6),
+        const Text('Stock change automatically history mein record hogi.'),
+      ])),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save changes')),
+      ],
+    ));
+    if (ok == true) {
+      final newRate = double.tryParse(r.text), newStock = double.tryParse(st.text);
+      if (n.text.trim().isEmpty || newRate == null || newStock == null) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please enter valid item details.')));
+      } else {
+        try {
+          await StoreDb.instance.updateItem(item['id'] as int, n.text.trim(), newRate, newStock);
+          if (mounted) { setState(() {}); widget.onChanged(); }
+        } catch (e) {
+          if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Update failed: $e')));
+        }
+      }
+    }
+    n.dispose(); r.dispose(); st.dispose();
+  }
+
+  @override Widget build(BuildContext context) => FutureBuilder<List<Map<String, Object?>>>(
     future: StoreDb.instance.rows('items'),
-    builder:(context,s)=>ListView(padding:const EdgeInsets.all(16),children:[
-      const Text('Inventory items',style:TextStyle(fontSize:22,fontWeight:FontWeight.bold)),
-      TextField(controller:name,decoration:const InputDecoration(labelText:'Item name')),
-      TextField(controller:rate,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Selling rate (PKR)')),
-      TextField(controller:stock,keyboardType:TextInputType.number,decoration:const InputDecoration(labelText:'Opening stock')),
-      FilledButton(onPressed:add,child:const Text('Add item')),
-      const SizedBox(height:12),
-      if(s.hasData) ...s.data!.map((x)=>Card(child:ListTile(
-        title:Text('${x['name']}'),subtitle:Text('Rate: Rs ${x['rate']}'),
-        trailing:Text('Stock: ${x['stock']}',style:TextStyle(color:((x['stock'] as num)<=0)?Colors.red:Colors.green)),
-      )))
-    ]),
+    builder: (context, snap) {
+      final all = snap.data ?? [];
+      final q = search.text.trim().toLowerCase();
+      final visible = all.where((x) {
+        final matches = '${x['name']}'.toLowerCase().contains(q);
+        final qty = (x['stock'] as num?)?.toDouble() ?? 0;
+        return matches && (filter == 'All' || (filter == 'Low stock' && qty > 0 && qty <= 5) || (filter == 'Out of stock' && qty <= 0));
+      }).toList();
+      return ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('Inventory management', style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(children: [
+          const Align(alignment: Alignment.centerLeft, child: Text('Add new item', style: TextStyle(fontWeight: FontWeight.bold))),
+          TextField(controller: name, decoration: const InputDecoration(labelText: 'Item name / description')),
+          TextField(controller: rate, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Selling rate (PKR)')),
+          TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Opening stock')),
+          const SizedBox(height: 8),
+          SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('Add item'))),
+        ]))),
+        const SizedBox(height: 12),
+        TextField(controller: search, onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Search item by name')),
+        const SizedBox(height: 8),
+        SegmentedButton<String>(segments: const [
+          ButtonSegment(value: 'All', label: Text('All')),
+          ButtonSegment(value: 'Low stock', label: Text('Low')),
+          ButtonSegment(value: 'Out of stock', label: Text('Out')),
+        ], selected: {filter}, onSelectionChanged: (v) => setState(() => filter = v.first)),
+        const SizedBox(height: 8),
+        if (snap.connectionState != ConnectionState.done) const Center(child: CircularProgressIndicator())
+        else if (snap.hasError) Text('Inventory load error: ${snap.error}')
+        else if (visible.isEmpty) const Card(child: ListTile(title: Text('No matching items found.')))
+        else ...visible.map((x) => Card(child: ListTile(
+          leading: Icon(Icons.inventory_2_outlined,
+            color: ((x['stock'] as num?)?.toDouble() ?? 0) <= 0 ? Colors.red : Colors.blue),
+          title: Text('${x['name']}'),
+          subtitle: Text('Rate: Rs ${x['rate']}  •  Stock: ${x['stock']}'),
+          trailing: IconButton(tooltip: 'Edit item / stock', icon: const Icon(Icons.edit_outlined),
+            onPressed: () => edit(x)),
+          onTap: () => edit(x),
+        ))),
+      ]);
+    },
   );
 }
 
