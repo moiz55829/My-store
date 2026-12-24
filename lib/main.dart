@@ -313,6 +313,11 @@ class StoreDb {
         await txn.insert('party_ledger', {'partyName': party, 'amount': due,
           'entryType': 'Sale due', 'reference': number, 'createdAt': DateTime.now().toIso8601String()});
       }
+      if (paid > 0) {
+        await txn.insert('cashbook', {'entryType': 'Sale receipt', 'amount': paid,
+          'method': 'Cash', 'reference': number, 'note': party,
+          'createdAt': DateTime.now().toIso8601String()});
+      }
       await _audit(txn, 'SALE_CREATED', '$number; party=$party; lines=${normalized.length}; total=$total; paid=$paid; due=$due');
     });
   }
@@ -338,6 +343,9 @@ class StoreDb {
       await txn.insert('party_ledger', {
         'partyName': party, 'amount': -amount, 'entryType': 'Payment received',
         'reference': receipt, 'createdAt': DateTime.now().toIso8601String()});
+      await txn.insert('cashbook', {'entryType': 'Customer payment', 'amount': amount,
+        'method': method, 'reference': receipt, 'note': party,
+        'createdAt': DateTime.now().toIso8601String()});
       await _audit(txn, 'PAYMENT_RECEIVED',
         '$receipt; party=$party; amount=$amount; method=$method');
     });
