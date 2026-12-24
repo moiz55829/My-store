@@ -117,6 +117,7 @@ class InvoicePrinter {
         pw.Text('Invoice: ${invoice['number']}', style: pw.TextStyle(fontSize: base)),
         pw.Text('Date: $date', style: pw.TextStyle(fontSize: base)),
         pw.Text('Customer: ${invoice['customer']}', style: pw.TextStyle(fontSize: base)),
+        pw.Text('Payment method: ${invoice['method'] ?? invoice['paymentType'] ?? 'Cash'}', style: pw.TextStyle(fontSize: base)),
         pw.Divider(),
         pw.Text('ITEM DETAILS', style: pw.TextStyle(fontSize: base, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 4),
