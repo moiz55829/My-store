@@ -30,6 +30,8 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
           UNION ALL SELECT createdAt, kind, number, party, item, total FROM returns
           UNION ALL SELECT createdAt, 'Payment', receiptNo, customer, note, amount FROM payments
           UNION ALL SELECT createdAt, 'Expense', '', category, note, amount FROM expenses
+          UNION ALL SELECT createdAt, 'Supplier payment', reference, partyName, entryType, amount
+            FROM party_ledger WHERE entryType='Supplier payment'
           ORDER BY date DESC
         """);
       case 'Reports':
