@@ -25,10 +25,11 @@ jobs:
       - name: Set compile SDK for Android plugins too
         run: |
           cat >> android/build.gradle.kts <<'EOF'
-          gradle.projectsEvaluated {
-              allprojects {
-                  extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.compileSdk = 36
-                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.compileSdk = 36
+          gradle.beforeProject {
+              afterEvaluate {
+                  val android = extensions.findByName("android")
+                  if (android is com.android.build.api.dsl.ApplicationExtension) android.compileSdk = 36
+                  if (android is com.android.build.api.dsl.LibraryExtension) android.compileSdk = 36
               }
           }
           EOF
