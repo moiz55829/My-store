@@ -13,6 +13,8 @@ class AdvancedModulesPage extends StatefulWidget {
 
 class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
   late Future<List<Map<String, Object?>>> future;
+  DateTime? fromDate;
+  DateTime? toDate;
   final money = NumberFormat('#,##0.00');
   @override
   void initState() { super.initState(); future = _load(); }
@@ -35,9 +37,19 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
           ORDER BY date DESC
         """);
       case 'Reports':
-        final sales = await db.rawQuery('SELECT COALESCE(SUM(total),0) v, COALESCE(SUM(paid),0) p, COALESCE(SUM(due),0) d, COUNT(*) c FROM invoices');
-        final purchases = await db.rawQuery('SELECT COALESCE(SUM(total),0) v, COALESCE(SUM(paid),0) p, COALESCE(SUM(due),0) d, COUNT(*) c FROM purchases');
-        final expenses = await db.rawQuery('SELECT COALESCE(SUM(amount),0) v, COUNT(*) c FROM expenses');
+        final dateWhere = StringBuffer();
+        final dateArgs = <Object?>[];
+        if (fromDate != null) {
+          dateWhere.write(' AND date(createdAt) >= date(?)');
+          dateArgs.add(DateFormat('yyyy-MM-dd').format(fromDate!));
+        }
+        if (toDate != null) {
+          dateWhere.write(' AND date(createdAt) <= date(?)');
+          dateArgs.add(DateFormat('yyyy-MM-dd').format(toDate!));
+        }
+        final sales = await db.rawQuery('SELECT COALESCE(SUM(total),0) v, COALESCE(SUM(paid),0) p, COALESCE(SUM(due),0) d, COUNT(*) c FROM invoices WHERE 1=1$dateWhere', dateArgs);
+        final purchases = await db.rawQuery('SELECT COALESCE(SUM(total),0) v, COALESCE(SUM(paid),0) p, COALESCE(SUM(due),0) d, COUNT(*) c FROM purchases WHERE 1=1$dateWhere', dateArgs);
+        final expenses = await db.rawQuery('SELECT COALESCE(SUM(amount),0) v, COUNT(*) c FROM expenses WHERE 1=1$dateWhere', dateArgs);
         final customers = await db.rawQuery('SELECT COALESCE(SUM(balance),0) v, COUNT(*) c FROM customers');
         final suppliers = await db.rawQuery('SELECT COALESCE(SUM(balance),0) v, COUNT(*) c FROM suppliers');
         return [
@@ -54,6 +66,18 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
       default:
         return [];
     }
+  }
+
+  Future<void> _pickReportDate(bool isFrom) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: (isFrom ? fromDate : toDate) ?? DateTime.now(),
+      firstDate: DateTime(2000), lastDate: DateTime(2100));
+    if (picked == null) return;
+    setState(() {
+      if (isFrom) { fromDate = picked; } else { toDate = picked; }
+      future = _load();
+    });
   }
 
   Future<void> _printRateList(List<Map<String, Object?>> rows) async {
@@ -101,7 +125,16 @@ class _AdvancedModulesPageState extends State<AdvancedModulesPage> {
       if (widget.section == 'Reports') {
         return ListView(padding: const EdgeInsets.all(16), children: [
           Text('Business Reports', style: Theme.of(context).textTheme.headlineSmall),
-          const Text('Current all-time totals from saved local records. These are not yet date-filtered or a verified gross-profit report.'),
+          const Text('Sales, purchases and expenses are filtered by the selected date range. Current party balances remain live balances.'),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(onPressed: () => _pickReportDate(true),
+              icon: const Icon(Icons.calendar_today), label: Text(fromDate == null ? 'From date' : DateFormat('dd MMM yyyy').format(fromDate!))),
+            OutlinedButton.icon(onPressed: () => _pickReportDate(false),
+              icon: const Icon(Icons.calendar_month), label: Text(toDate == null ? 'To date' : DateFormat('dd MMM yyyy').format(toDate!))),
+            TextButton(onPressed: () => setState(() { fromDate = null; toDate = null; future = _load(); }),
+              child: const Text('Clear dates')),
+          ]),
           const SizedBox(height: 12),
           for (final x in rows) Card(child: ListTile(title: Text('${x['label']}'), subtitle: Text('${x['note']}'), trailing: Text('Rs ${money.format((x['value'] as num?)?.toDouble() ?? 0)}', style: const TextStyle(fontWeight: FontWeight.bold)))),
         ]);
