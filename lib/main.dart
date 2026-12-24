@@ -482,7 +482,7 @@ class Dashboard extends StatelessWidget {
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
       final low = snap.data!.where((x) => (x['stock'] as num) <= 5).toList();
       return ListView(padding: const EdgeInsets.all(18), children: [
-        Center(child: Image.asset('assets/my_store_logo.png', height: 88,
+        Center(child: Image.asset('my_store_logo.png', height: 88,
           errorBuilder: (_, __, ___) => const Text('MY STORE',
             style: TextStyle(fontSize: 27, fontWeight: FontWeight.w900)))),
         const SizedBox(height: 12),
