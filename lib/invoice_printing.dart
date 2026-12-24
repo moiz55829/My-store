@@ -158,6 +158,40 @@ class InvoicePrinter {
     return doc;
   }
 
+  static Future<void> shareSupplierPaymentReceipt({required Map<String, Object?> payment}) async {
+    final doc = pw.Document();
+    pw.MemoryImage? logo;
+    try {
+      logo = pw.MemoryImage((await rootBundle.load('my_store_logo.png')).buffer.asUint8List());
+    } catch (_) { logo = null; }
+    final date = DateFormat('dd MMM yyyy  hh:mm a').format(
+      DateTime.tryParse('${payment['createdAt']}') ?? DateTime.now());
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(28),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        if (logo != null) pw.Center(child: pw.Image(logo, height: 54, fit: pw.BoxFit.contain)),
+        pw.Center(child: pw.Text('MY STORE', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('Project 1')),
+        pw.SizedBox(height: 16), pw.Divider(),
+        pw.Center(child: pw.Text('SUPPLIER PAYMENT RECEIPT',
+          style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+        pw.SizedBox(height: 14),
+        pw.Text('Receipt: ${payment['receiptNo']}'),
+        pw.Text('Date: $date'),
+        pw.Text('Paid to: ${payment['supplier']}'),
+        pw.Text('Payment method: ${payment['method']}'),
+        _amountRow('Previous payable', (payment['previousPayable'] as num).toDouble(), 11),
+        _amountRow('Amount paid', (payment['amount'] as num).toDouble(), 15, bold: true),
+        _amountRow('Remaining payable', (payment['remainingPayable'] as num).toDouble(), 12, bold: true),
+        pw.SizedBox(height: 20),
+        pw.Center(child: pw.Text('Payment recorded by My Store')),
+      ]),
+    ));
+    await Printing.sharePdf(bytes: await doc.save(),
+      filename: '${payment['receiptNo'] ?? 'supplier_payment'}.pdf');
+  }
+
   static pw.Widget _cell(String value, double size, {bool bold = false,
       pw.TextAlign align = pw.TextAlign.left}) => pw.Padding(
     padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 2),
