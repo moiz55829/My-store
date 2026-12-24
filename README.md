@@ -46,6 +46,15 @@ A positive party balance means the party owes the shop. A negative balance means
 Do not enter live business transactions yet. This environment does not have Flutter/Dart installed, so the updated Dart source could not be compiled or run here. A successful Android build and end-to-end tests on a device are still required. Back up any existing database before installing a new build over an older test build.
 
 
+## Milestone 0.5 navigation and records update
+
+- Restored a desktop sidebar and mobile navigation shell in the Modern Blue / Gold direction.
+- Added dedicated Stock History and Full History screens backed by saved local database records.
+- Added a basic all-time summary report for sales, customer balances, purchases, supplier balances and expenses.
+- Added an alphabetically sorted A4 Rate List PDF share/export with item name, selling rate and stock; purchase cost is not shown.
+- These are initial local reports and history views, not the complete date-filtered accounting/reporting suite. Gross profit, COGS, invoice-level settlement, Urdu PDF, filters, CSV/Excel export and report validation remain pending.
+- The current GitHub Actions workflow did not return a build run for the latest commit at the time this note was written; compilation and device testing remain unverified.
+
 ## Milestone 0.4 business modules update
 
 Purchase entry, single-item sale/purchase return entries, expense entry and manual cashbook entries have been added. These are development workflows only. Returns adjust stock and party balances but are not yet linked to original invoices; purchase payments and supplier settlements are not fully allocated; the reports are not complete accounting reports. No end-to-end device test has been completed.
