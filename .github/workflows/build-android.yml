@@ -27,7 +27,8 @@ jobs:
           cat >> android/build.gradle.kts <<'EOF'
           gradle.projectsEvaluated {
               allprojects {
-                  extensions.findByType(com.android.build.gradle.BaseExtension)?.compileSdkVersion(36)
+                  extensions.findByType(com.android.build.api.dsl.ApplicationExtension::class.java)?.compileSdk = 36
+                  extensions.findByType(com.android.build.api.dsl.LibraryExtension::class.java)?.compileSdk = 36
               }
           }
           EOF
