@@ -610,6 +610,7 @@ class _SalePageState extends State<SalePage> {
   final searchFocus = FocusNode();
   final List<Map<String, Object?>> lines = [];
   String message = '';
+  String paymentType = 'Cash';
   Map<String, Object?>? savedInvoice;
   double get total => lines.fold<double>(0, (v, x) => v + (x['total'] as double));
   @override void dispose() {
@@ -640,7 +641,7 @@ class _SalePageState extends State<SalePage> {
     if (lines.isEmpty) { setState(() => message = 'Invoice mein kam az kam aik item add karein.'); return; }
     final rec = double.tryParse(received.text) ?? 0;
     try {
-      await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: rec);
+      await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: paymentType == 'Cash' ? total : rec);
       final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
       if (latest.isNotEmpty) {
         final invoice = Map<String, Object?>.from(latest.first);
@@ -686,8 +687,11 @@ class _SalePageState extends State<SalePage> {
       ListTile(title: const Text('Invoice total', style: TextStyle(fontWeight: FontWeight.bold)),
         trailing: Text('Rs ${total.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold))),
     ])),
-    TextField(controller: received, keyboardType: TextInputType.number,
-      decoration: const InputDecoration(labelText: 'Amount received (PKR)', helperText: 'Full cash payment ke liye total amount; credit/partial ke liye received amount.')),
+    DropdownButtonFormField<String>(value: paymentType, decoration: const InputDecoration(labelText: 'Payment type'),
+      items: const [DropdownMenuItem(value: 'Cash', child: Text('Cash / fully paid')), DropdownMenuItem(value: 'Credit', child: Text('Credit / partial payment'))],
+      onChanged: (v) => setState(() => paymentType = v ?? 'Cash')),
+    if (paymentType == 'Credit') TextField(controller: received, keyboardType: TextInputType.number,
+      decoration: const InputDecoration(labelText: 'Amount received (PKR)', helperText: 'Enter zero for full credit or a partial amount.')),
     const Text('Zero stock par bhi billing allowed hai.'),
     FilledButton(onPressed: save, child: const Text('Save sale invoice')),
     if (message.isNotEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(message)),
