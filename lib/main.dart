@@ -283,8 +283,8 @@ class StoreDb {
     final paid = received.clamp(0.0, total);
     final due = total - paid;
     await db.transaction((txn) async {
-      final count = Sqflite.firstIntValue(await txn.rawQuery('SELECT COUNT(*) FROM invoices')) ?? 0;
-      final number = 'MS-${(count + 1).toString().padLeft(5, '0')}';
+      final nextNumber = Sqflite.firstIntValue(await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM invoices')) ?? 1;
+      final number = 'MS-${nextNumber.toString().padLeft(5, '0')}';
       await _ensureParty(txn, party);
       final invoiceId = await txn.insert('invoices', {
         'number': number, 'customer': party,
@@ -335,9 +335,9 @@ class StoreDb {
     }
     await db.transaction((txn) async {
       await _ensureParty(txn, party);
-      final count = Sqflite.firstIntValue(
-        await txn.rawQuery('SELECT COUNT(*) FROM payments')) ?? 0;
-      final receipt = 'RC-${(count + 1).toString().padLeft(5, '0')}';
+      final nextReceipt = Sqflite.firstIntValue(
+        await txn.rawQuery('SELECT COALESCE(MAX(id), 0) + 1 FROM payments')) ?? 1;
+      final receipt = 'RC-${nextReceipt.toString().padLeft(5, '0')}';
       await txn.insert('payments', {
         'receiptNo': receipt, 'customer': party, 'amount': amount,
         'method': method, 'note': note,
