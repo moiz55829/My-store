@@ -493,11 +493,12 @@ class PaymentsPage extends StatefulWidget{
 }
 class _PaymentsPageState extends State<PaymentsPage>{
  final customer=TextEditingController(),amount=TextEditingController(),note=TextEditingController();
- String method='Cash';String msg='';
+ String method='Cash';String msg=''; Map<String,Object?>? savedPayment;
  Future<void> save()async{
   final a=double.tryParse(amount.text)??0;if(customer.text.trim().isEmpty||a<=0){setState(()=>msg='Customer aur valid amount enter karein.');return;}
   await StoreDb.instance.receivePayment(customer.text.trim(),a,method,note.text.trim());
-  setState(()=>msg='Payment receipt entry saved. Is milestone mein PDF printing abhi included nahi.');
+  final latest=await StoreDb.instance.db.query('payments',orderBy:'id DESC',limit:1);
+  setState(()=>{msg='Payment receipt entry saved.',savedPayment=latest.isEmpty?null:latest.first});
   widget.onChanged();
  }
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
@@ -513,6 +514,7 @@ class _PaymentsPageState extends State<PaymentsPage>{
   TextField(controller:note,decoration:const InputDecoration(labelText:'Note')),
   FilledButton(onPressed:save,child:const Text('Save payment')),
   if(msg.isNotEmpty)Text(msg),
+  if(savedPayment!=null)FilledButton.icon(onPressed:()async{await InvoicePrinter.sharePaymentReceipt(payment:savedPayment!);},icon:const Icon(Icons.picture_as_pdf),label:const Text('Share payment receipt PDF on WhatsApp')),
  ]);
 }
 
