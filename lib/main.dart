@@ -708,14 +708,19 @@ class _SalePageState extends State<SalePage> {
       whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
     final name = matches.isEmpty ? entered : (matches.first['name'] as String);
     final saleRate = r;
-    final index = lines.indexWhere((x) => (x['item'] as String).toLowerCase() == name.toLowerCase());
+    final selectedId = matches.isEmpty ? null : matches.first['id'] as int;
+    final index = lines.indexWhere((x) {
+      final existingId = x['itemId'] as int?;
+      if (selectedId != null || existingId != null) return selectedId != null && selectedId == existingId;
+      return (x['item'] as String).toLowerCase() == name.toLowerCase();
+    });
     setState(() {
       if (index >= 0) {
         final old = lines[index];
         final newQty = (old['qty'] as double) + q;
         lines[index] = {...old, 'qty': newQty, 'total': newQty * (old['rate'] as double)};
       } else {
-        lines.add({'item': name, 'itemId': matches.isEmpty ? null : matches.first['id'] as int,
+        lines.add({'item': name, 'itemId': selectedId,
           'itemCode': matches.isEmpty ? null : matches.first['code'],
           'qty': q, 'rate': saleRate, 'total': q * saleRate});
       }
