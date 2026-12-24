@@ -680,8 +680,17 @@ class _SalePageState extends State<SalePage> {
     const SizedBox(height: 8),
     const Text('Add invoice item', style: TextStyle(fontWeight: FontWeight.bold)),
     TextField(controller: search, focusNode: searchFocus, textInputAction: TextInputAction.next,
-      onSubmitted: (_) => qtyFocus.requestFocus(),
-      decoration: const InputDecoration(labelText: 'Item name ya code / barcode enter karein', helperText: 'Saved code enter karne par item aur selling rate khud load hoga.')),
+      onSubmitted: (_) async {
+        final entered = search.text.trim();
+        if (entered.isNotEmpty) {
+          final found = await StoreDb.instance.db.query('items',
+            where: 'lower(name)=? OR upper(code)=?',
+            whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
+          if (found.isNotEmpty) rate.text = '${found.first['rate']}';
+        }
+        qtyFocus.requestFocus();
+      },
+      decoration: const InputDecoration(labelText: 'Item name ya code / barcode enter karein', helperText: 'Code scan/enter karein: saved item aur rate load ho jayega.')),
     Row(children: [
       Expanded(child: TextField(controller: qty, focusNode: qtyFocus, keyboardType: TextInputType.number,
         textInputAction: TextInputAction.next, onSubmitted: (_) => rateFocus.requestFocus(),
