@@ -8,7 +8,7 @@ class BusinessModulesPage extends StatefulWidget {
   @override State<BusinessModulesPage> createState()=>_BusinessModulesPageState();
 }
 class _BusinessModulesPageState extends State<BusinessModulesPage> {
-  int tab=0; String message='';
+  int tab=0; String message=''; Map<String,Object?>? savedSupplierPayment;
   final db=StoreDb.instance.db;
   Future<List<Map<String,Object?>>> load(String table)=>db.query(table,orderBy:'id DESC');
   Future<void> addPurchase() async {
@@ -69,14 +69,22 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
       if(name.isEmpty||value<=0||!value.isFinite){setState(()=>message='Supplier payment details invalid.');}
       else{
         final now=DateTime.now().toIso8601String(),ref='SP-'+DateFormat('yyMMddHHmmss').format(DateTime.now());
+        await db.insert('suppliers',{'name':name,'balance':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+        final beforeRows=await db.query('suppliers',columns:['balance'],where:'name=?',whereArgs:[name],limit:1);
+        final previousPayable=beforeRows.isEmpty?0.0:((beforeRows.first['balance'] as num?)?.toDouble()??0.0);
         await db.transaction((t)async{
-          await t.insert('suppliers',{'name':name,'balance':0},conflictAlgorithm:ConflictAlgorithm.ignore);
           await t.rawUpdate('UPDATE suppliers SET balance=balance-? WHERE name=?',[value,name]);
           await t.insert('party_ledger',{'partyName':name,'amount':-value,'entryType':'Supplier payment','reference':ref,'createdAt':now});
           await t.insert('cashbook',{'entryType':'Supplier payment','amount':-value,'method':via,'reference':ref,'note':name,'createdAt':now});
           await t.insert('audit_logs',{'action':'SUPPLIER_PAYMENT','details':'$ref $name Rs $value via $via','createdAt':now});
         });
-        setState(()=>message='Supplier payment saved: $ref');
+        final afterRows=await db.query('suppliers',columns:['balance'],where:'name=?',whereArgs:[name],limit:1);
+        final remainingPayable=afterRows.isEmpty?0.0:((afterRows.first['balance'] as num?)?.toDouble()??0.0);
+        setState((){
+          message='Supplier payment saved: $ref';
+          savedSupplierPayment={'receiptNo':ref,'supplier':name,'amount':value,'method':via,
+            'previousPayable':previousPayable,'remainingPayable':remainingPayable,'createdAt':now};
+        });
       }
     }
     supplier.dispose();amount.dispose();method.dispose();
@@ -97,6 +105,10 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
       FilledButton.tonal(onPressed:addExpense,child:const Text('Add Expense')),
     ]),
     if(message.isNotEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(message)),
+    if(savedSupplierPayment!=null)
+      FilledButton.tonalIcon(onPressed:() async {
+        await InvoicePrinter.shareSupplierPaymentReceipt(payment:savedSupplierPayment!);
+      },icon:const Icon(Icons.picture_as_pdf),label:const Text('Share supplier payment receipt PDF')),
     const SizedBox(height:10),
     SegmentedButton<int>(segments:const[ButtonSegment(value:0,label:Text('Purchases')),ButtonSegment(value:1,label:Text('Returns')),ButtonSegment(value:2,label:Text('Expenses')),ButtonSegment(value:3,label:Text('Cashbook'))],selected:{tab},onSelectionChanged:(v)=>setState(()=>tab=v.first)),
     FutureBuilder<List<Map<String,Object?>>>(future:load(['purchases','returns','expenses','cashbook'][tab]),builder:(ctx,s){if(!s.hasData)return const Center(child:CircularProgressIndicator());if(s.data!.isEmpty)return const Padding(padding:EdgeInsets.all(20),child:Text('No records yet'));return Column(children:s.data!.map((x)=>Card(child:ListTile(title:Text(tab==0?'Purchase '+(x['number']??'').toString():tab==1?'Return '+(x['kind']??'').toString():tab==2?'Expense '+(x['category']??'').toString():(x['entryType']??'Cashbook').toString()),subtitle:Text(x['item']?.toString()??x['note']?.toString()??x['supplier']?.toString()??''),trailing:Text('Rs '+((x['total']??x['amount']??0) as num).toStringAsFixed(2))))).toList());}),
