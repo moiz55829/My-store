@@ -21,7 +21,7 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 7,
+    db = await openDatabase(path, version: 8,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,6 +100,10 @@ class StoreDb {
           await d.execute('ALTER TABLE invoices ADD COLUMN previousBalance REAL NOT NULL DEFAULT 0');
           await d.execute('ALTER TABLE invoices ADD COLUMN totalPayable REAL NOT NULL DEFAULT 0');
         }
+        if (oldVersion < 8) {
+          await d.execute('ALTER TABLE invoice_lines ADD COLUMN itemCode TEXT');
+          await d.execute('UPDATE invoice_lines SET itemCode = (SELECT code FROM items WHERE items.id = invoice_lines.itemId) WHERE itemCode IS NULL');
+        }
       });
   }
 
@@ -141,7 +145,7 @@ class StoreDb {
   static Future<void> _createInvoiceLines(DatabaseExecutor d) async {
     await d.execute('''CREATE TABLE IF NOT EXISTS invoice_lines(
       id INTEGER PRIMARY KEY AUTOINCREMENT, invoiceId INTEGER NOT NULL,
-      itemId INTEGER, item TEXT NOT NULL, qty REAL NOT NULL,
+      itemId INTEGER, itemCode TEXT, item TEXT NOT NULL, qty REAL NOT NULL,
       rate REAL NOT NULL, total REAL NOT NULL)''');
   }
 
@@ -283,7 +287,7 @@ class StoreDb {
       final amount = qty * rate;
       if (!amount.isFinite) throw ArgumentError('Invalid line total.');
       total += amount;
-      normalized.add({'item': name, 'qty': qty, 'rate': rate, 'total': amount});
+      normalized.add({'item': name, 'itemId': line['itemId'], 'itemCode': line['itemCode'], 'qty': qty, 'rate': rate, 'total': amount});
     }
     if (!total.isFinite) throw ArgumentError('Invoice total is invalid.');
     final paid = received.clamp(0.0, total);
@@ -307,11 +311,14 @@ class StoreDb {
         'createdAt': DateTime.now().toIso8601String(),
       });
       for (final line in normalized) {
-        final found = await txn.query('items',
-          where: 'lower(name)=?', whereArgs: [(line['item'] as String).toLowerCase()], limit: 1);
+        final suppliedId = line['itemId'] as int?;
+        final found = suppliedId == null
+          ? await txn.query('items', where: 'lower(name)=?', whereArgs: [(line['item'] as String).toLowerCase()], limit: 1)
+          : await txn.query('items', where: 'id=?', whereArgs: [suppliedId], limit: 1);
         final itemId = found.isEmpty ? null : found.first['id'] as int;
+        final itemCode = found.isEmpty ? line['itemCode'] : found.first['code'];
         await txn.insert('invoice_lines', {
-          'invoiceId': invoiceId, 'itemId': itemId, 'item': line['item'],
+          'invoiceId': invoiceId, 'itemId': itemId, 'itemCode': itemCode, 'item': line['item'],
           'qty': line['qty'], 'rate': line['rate'], 'total': line['total'],
         });
         if (itemId != null) {
@@ -700,7 +707,7 @@ class _SalePageState extends State<SalePage> {
       where: 'lower(name)=? OR upper(code)=?',
       whereArgs: [entered.toLowerCase(), entered.toUpperCase()], limit: 1);
     final name = matches.isEmpty ? entered : (matches.first['name'] as String);
-    final saleRate = matches.isEmpty ? r : ((matches.first['rate'] as num?)?.toDouble() ?? r);
+    final saleRate = r;
     final index = lines.indexWhere((x) => (x['item'] as String).toLowerCase() == name.toLowerCase());
     setState(() {
       if (index >= 0) {
@@ -708,7 +715,9 @@ class _SalePageState extends State<SalePage> {
         final newQty = (old['qty'] as double) + q;
         lines[index] = {...old, 'qty': newQty, 'total': newQty * (old['rate'] as double)};
       } else {
-        lines.add({'item': name, 'qty': q, 'rate': saleRate, 'total': q * saleRate});
+        lines.add({'item': name, 'itemId': matches.isEmpty ? null : matches.first['id'] as int,
+          'itemCode': matches.isEmpty ? null : matches.first['code'],
+          'qty': q, 'rate': saleRate, 'total': q * saleRate});
       }
       search.clear(); qty.text = '0'; rate.text = '0'; message = '';
     });
