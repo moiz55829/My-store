@@ -91,7 +91,7 @@ class InvoicePrinter {
     pw.MemoryImage? logo;
     if (profile.showLogo) {
       try {
-        logo = pw.MemoryImage((await rootBundle.load('assets/my_store_logo.png')).buffer.asUint8List());
+        logo = pw.MemoryImage((await rootBundle.load('my_store_logo.png')).buffer.asUint8List());
       } catch (_) { logo = null; }
     }
     final compact = profile.paper == InvoicePaper.thermal58 || profile.paper == InvoicePaper.thermal80;
