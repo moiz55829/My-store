@@ -808,9 +808,17 @@ class _PaymentsPageState extends State<PaymentsPage>{
  String method='Cash';String msg=''; Map<String,Object?>? savedPayment;
  Future<void> save()async{
   final a=double.tryParse(amount.text)??0;if(customer.text.trim().isEmpty||a<=0){setState(()=>msg='Customer aur valid amount enter karein.');return;}
-  await StoreDb.instance.receivePayment(customer.text.trim(),a,method,note.text.trim());
+  final party=customer.text.trim();
+  final before=await StoreDb.instance.db.query('customers',columns:['balance'],where:'name=?',whereArgs:[party],limit:1);
+  final previousDue=before.isEmpty?0.0:((before.first['balance'] as num?)?.toDouble()??0.0);
+  await StoreDb.instance.receivePayment(party,a,method,note.text.trim());
+  final after=await StoreDb.instance.db.query('customers',columns:['balance'],where:'name=?',whereArgs:[party],limit:1);
+  final remainingDue=after.isEmpty?0.0:((after.first['balance'] as num?)?.toDouble()??0.0);
   final latest=await StoreDb.instance.db.query('payments',orderBy:'id DESC',limit:1);
-  setState(() { msg='Payment receipt entry saved.'; savedPayment=latest.isEmpty?null:latest.first; });
+  setState(() {
+   msg='Payment receipt entry saved.';
+   savedPayment=latest.isEmpty?null:{...latest.first,'previousDue':previousDue,'remainingDue':remainingDue};
+  });
   widget.onChanged();
  }
  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
