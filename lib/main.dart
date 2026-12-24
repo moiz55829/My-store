@@ -1503,8 +1503,7 @@ class _PrintSettingsPageState extends State<PrintSettingsPage> {
       final bytes = picked.files.single.bytes;
       if (bytes == null) throw Exception('PDF file read nahi ho saki.');
       final document = PdfDocument(inputBytes: bytes);
-      var extracted = '';
-      for (var i = 0; i < document.pages.count; i++) { extracted += document.pages[i].extractText() + '\n'; }
+      final extracted = PdfTextExtractor(document).extractText();
       document.dispose();
       final parsed = _parsePdfItemRows(extracted);
       if (!mounted) return;
@@ -1529,8 +1528,9 @@ class _PrintSettingsPageState extends State<PrintSettingsPage> {
         try {
           final itemName = item['name'] as String;
           final itemCode = (item['code'] as String).trim();
-          final existing = await StoreDb.instance.db.query('items', where: \"lower(name)=? OR (? <> '' AND upper(code)=?)\", whereArgs: [itemName.toLowerCase(), itemCode, itemCode.toUpperCase()], limit: 1);
-          if (existing.isNotEmpty) { skipped++; continue; }
+          final sameName = await StoreDb.instance.db.query('items', where: 'lower(name)=?', whereArgs: [itemName.toLowerCase()], limit: 1);
+          final sameCode = itemCode.isEmpty ? <Map<String, Object?>>[] : await StoreDb.instance.db.query('items', where: 'upper(code)=?', whereArgs: [itemCode.toUpperCase()], limit: 1);
+          if (sameName.isNotEmpty || sameCode.isNotEmpty) { skipped++; continue; }
           await StoreDb.instance.addItem(itemName, item['rate'] as double, item['stock'] as double, code: itemCode);
           added++;
         } catch (_) { skipped++; }
