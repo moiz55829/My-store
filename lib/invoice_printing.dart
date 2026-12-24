@@ -162,6 +162,37 @@ class InvoicePrinter {
         filename: '${invoice['number']}.pdf');
   }
 
+
+  static Future<void> sharePaymentReceipt({required Map<String, Object?> payment}) async {
+    final doc = pw.Document();
+    final date = DateFormat('dd MMM yyyy  hh:mm a').format(
+      DateTime.tryParse('${payment['createdAt']}') ?? DateTime.now());
+    doc.addPage(pw.Page(
+      pageFormat: PdfPageFormat.a4,
+      margin: const pw.EdgeInsets.all(28),
+      build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+        pw.Center(child: pw.Text('MY STORE', style: pw.TextStyle(fontSize: 22, fontWeight: pw.FontWeight.bold))),
+        pw.Center(child: pw.Text('Project 1')),
+        pw.SizedBox(height: 16),
+        pw.Divider(),
+        pw.Center(child: pw.Text('PAYMENT RECEIPT', style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold))),
+        pw.SizedBox(height: 14),
+        pw.Text('Receipt: ${payment['receiptNo']}'),
+        pw.Text('Date: $date'),
+        pw.Text('Received from: ${payment['customer']}'),
+        pw.Text('Payment method: ${payment['method']}'),
+        if ((payment['note'] ?? '').toString().isNotEmpty) pw.Text('Note: ${payment['note']}'),
+        pw.SizedBox(height: 16),
+        pw.Divider(),
+        _amountRow('Amount received', (payment['amount'] as num).toDouble(), 15, bold: true),
+        pw.SizedBox(height: 22),
+        pw.Center(child: pw.Text('Thank you for your payment')),
+      ]),
+    ));
+    await Printing.sharePdf(bytes: await doc.save(),
+        filename: '${payment['receiptNo'] ?? 'payment_receipt'}.pdf');
+  }
+
   static pw.Widget _amountRow(String label, double value, double size, {bool bold = false}) =>
     pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 2), child: pw.Row(
       mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
