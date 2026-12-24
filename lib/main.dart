@@ -21,7 +21,7 @@ class StoreDb {
 
   Future<void> init() async {
     final path = p.join(await getDatabasesPath(), 'my_store_project1.db');
-    db = await openDatabase(path, version: 5,
+    db = await openDatabase(path, version: 6,
       onCreate: (d, v) async {
         await d.execute('''CREATE TABLE items(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +36,7 @@ class StoreDb {
           number TEXT NOT NULL UNIQUE, customer TEXT NOT NULL, item TEXT NOT NULL,
           qty REAL NOT NULL, rate REAL NOT NULL, total REAL NOT NULL,
           paid REAL NOT NULL, due REAL NOT NULL, paymentType TEXT NOT NULL,
-          createdAt TEXT NOT NULL)''');
+          method TEXT NOT NULL DEFAULT 'Cash', createdAt TEXT NOT NULL)''');
         await d.execute('''CREATE TABLE payments(
           id INTEGER PRIMARY KEY AUTOINCREMENT,
           receiptNo TEXT, customer TEXT NOT NULL, amount REAL NOT NULL,
@@ -90,6 +90,9 @@ class StoreDb {
             await d.update('items', {'code': 'ITM-${id.toString().padLeft(6, '0')}'}, where: 'id = ?', whereArgs: [id]);
           }
           await d.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_items_code ON items(code) WHERE code IS NOT NULL');
+        }
+        if (oldVersion < 6) {
+          await d.execute("ALTER TABLE invoices ADD COLUMN method TEXT NOT NULL DEFAULT 'Cash'");
         }
       });
   }
@@ -256,6 +259,7 @@ class StoreDb {
     required String customer,
     required List<Map<String, Object?>> lines,
     required double received,
+    String paymentMethod = 'Cash',
   }) async {
     final party = customer.trim().isEmpty ? 'Walk-in Customer' : customer.trim();
     if (lines.isEmpty || !received.isFinite || received < 0) {
@@ -288,7 +292,7 @@ class StoreDb {
         'qty': normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
         'rate': total / normalized.fold<double>(0, (v, x) => v + (x['qty'] as double)),
         'total': total, 'paid': paid, 'due': due,
-        'paymentType': due == 0 ? 'Cash' : 'Credit',
+        'paymentType': due == 0 ? 'Cash' : 'Credit', 'method': paymentMethod,
         'createdAt': DateTime.now().toIso8601String(),
       });
       for (final line in normalized) {
@@ -315,7 +319,7 @@ class StoreDb {
       }
       if (paid > 0) {
         await txn.insert('cashbook', {'entryType': 'Sale receipt', 'amount': paid,
-          'method': 'Cash', 'reference': number, 'note': party,
+          'method': paymentMethod, 'reference': number, 'note': party,
           'createdAt': DateTime.now().toIso8601String()});
       }
       await _audit(txn, 'SALE_CREATED', '$number; party=$party; lines=${normalized.length}; total=$total; paid=$paid; due=$due');
@@ -643,6 +647,7 @@ class _SalePageState extends State<SalePage> {
   final List<Map<String, Object?>> lines = [];
   String message = '';
   String paymentType = 'Cash';
+  String paymentMethod = 'Cash';
   Map<String, Object?>? savedInvoice;
   double get total => lines.fold<double>(0, (v, x) => v + (x['total'] as double));
   @override void dispose() {
@@ -683,7 +688,7 @@ class _SalePageState extends State<SalePage> {
         where: 'name=?', whereArgs: [partyName], limit: 1);
       final previousBalance = partyBefore.isEmpty ? 0.0 :
         ((partyBefore.first['balance'] as num?)?.toDouble() ?? 0.0);
-      await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: paymentType == 'Cash' ? total : rec);
+      await StoreDb.instance.makeMultiSale(customer: customer.text, lines: lines, received: paymentType == 'Cash' ? total : rec, paymentMethod: paymentMethod);
       final latest = await StoreDb.instance.db.query('invoices', orderBy: 'id DESC', limit: 1);
       if (latest.isNotEmpty) {
         final invoice = Map<String, Object?>.from(latest.first);
@@ -776,9 +781,19 @@ class _SalePageState extends State<SalePage> {
       ListTile(title: const Text('Invoice total', style: TextStyle(fontWeight: FontWeight.bold)),
         trailing: Text('Rs ${total.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.bold))),
     ])),
-    DropdownButtonFormField<String>(value: paymentType, decoration: const InputDecoration(labelText: 'Payment type'),
-      items: const [DropdownMenuItem(value: 'Cash', child: Text('Cash / fully paid')), DropdownMenuItem(value: 'Credit', child: Text('Credit / partial payment'))],
+    DropdownButtonFormField<String>(value: paymentType, decoration: const InputDecoration(labelText: 'Payment status'),
+      items: const [DropdownMenuItem(value: 'Cash', child: Text('Fully paid')), DropdownMenuItem(value: 'Credit', child: Text('Credit / partial payment'))],
       onChanged: (v) => setState(() => paymentType = v ?? 'Cash')),
+    DropdownButtonFormField<String>(value: paymentMethod, decoration: const InputDecoration(labelText: 'Payment method'),
+      items: const [
+        DropdownMenuItem(value: 'Cash', child: Text('Cash')),
+        DropdownMenuItem(value: 'Bank Transfer', child: Text('Bank Transfer')),
+        DropdownMenuItem(value: 'Card', child: Text('Card')),
+        DropdownMenuItem(value: 'JazzCash', child: Text('JazzCash')),
+        DropdownMenuItem(value: 'EasyPaisa', child: Text('EasyPaisa')),
+        DropdownMenuItem(value: 'Other', child: Text('Other')),
+      ],
+      onChanged: (v) => setState(() => paymentMethod = v ?? 'Cash')),
     if (paymentType == 'Credit') TextField(controller: received, keyboardType: TextInputType.number,
       decoration: const InputDecoration(labelText: 'Amount received (PKR)', helperText: 'Enter zero for full credit or a partial amount.')),
     const Text('Zero stock par bhi billing allowed hai.'),
