@@ -61,6 +61,26 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
     });
     setState(()=>message='Return saved: '+ref);
   }
+  Future<void> paySupplier() async {
+    final supplier=TextEditingController(),amount=TextEditingController(),method=TextEditingController(text:'Cash');
+    final ok=await _dialog('Pay supplier',[supplier,amount,method],['Supplier name','Amount PKR','Payment method']);
+    if(ok==true){
+      final name=supplier.text.trim(),value=double.tryParse(amount.text)??0,via=method.text.trim().isEmpty?'Cash':method.text.trim();
+      if(name.isEmpty||value<=0||!value.isFinite){setState(()=>message='Supplier payment details invalid.');}
+      else{
+        final now=DateTime.now().toIso8601String(),ref='SP-'+DateFormat('yyMMddHHmmss').format(DateTime.now());
+        await db.transaction((t)async{
+          await t.insert('suppliers',{'name':name,'balance':0},conflictAlgorithm:ConflictAlgorithm.ignore);
+          await t.rawUpdate('UPDATE suppliers SET balance=balance-? WHERE name=?',[value,name]);
+          await t.insert('party_ledger',{'partyName':name,'amount':-value,'entryType':'Supplier payment','reference':ref,'createdAt':now});
+          await t.insert('cashbook',{'entryType':'Supplier payment','amount':-value,'method':via,'reference':ref,'note':name,'createdAt':now});
+          await t.insert('audit_logs',{'action':'SUPPLIER_PAYMENT','details':'$ref $name Rs $value via $via','createdAt':now});
+        });
+        setState(()=>message='Supplier payment saved: $ref');
+      }
+    }
+    supplier.dispose();amount.dispose();method.dispose();
+  }
   Future<void> addExpense() async {
     final c=TextEditingController(),a=TextEditingController(),n=TextEditingController();
     final ok=await _dialog('Expense',[c,a,n],['Category','Amount PKR','Note']);
@@ -70,7 +90,12 @@ class _BusinessModulesPageState extends State<BusinessModulesPage> {
   Future<bool?> _dialog(String title,List<TextEditingController> cs,List<String> labels)=>showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(title:Text(title),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[for(var j=0;j<cs.length;j++)TextField(controller:cs[j],keyboardType:j>0&&j<cs.length-1?TextInputType.number:TextInputType.text,decoration:InputDecoration(labelText:labels[j]))])),actions:[TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Cancel')),FilledButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Save'))]));
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(14),children:[
     const Text('Business modules',style:TextStyle(fontSize:23,fontWeight:FontWeight.bold)),
-    Wrap(spacing:8,children:[FilledButton.tonal(onPressed:addPurchase,child:const Text('New Purchase')),FilledButton.tonal(onPressed:addReturn,child:const Text('New Return')),FilledButton.tonal(onPressed:addExpense,child:const Text('Add Expense'))]),
+    Wrap(spacing:8,children:[
+      FilledButton.tonal(onPressed:addPurchase,child:const Text('New Purchase')),
+      FilledButton.tonal(onPressed:addReturn,child:const Text('New Return')),
+      FilledButton.tonal(onPressed:paySupplier,child:const Text('Pay Supplier')),
+      FilledButton.tonal(onPressed:addExpense,child:const Text('Add Expense')),
+    ]),
     if(message.isNotEmpty)Padding(padding:const EdgeInsets.all(8),child:Text(message)),
     const SizedBox(height:10),
     SegmentedButton<int>(segments:const[ButtonSegment(value:0,label:Text('Purchases')),ButtonSegment(value:1,label:Text('Returns')),ButtonSegment(value:2,label:Text('Expenses')),ButtonSegment(value:3,label:Text('Cashbook'))],selected:{tab},onSelectionChanged:(v)=>setState(()=>tab=v.first)),
