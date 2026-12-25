@@ -444,7 +444,7 @@ class MyStoreApp extends StatelessWidget {
             ? FontWeight.w800 : FontWeight.w500)),
       ),
     ),
-    home: const PinGate(child: HomePage()),
+    home: PinGate(key: PinGate.globalKey, child: const HomePage()),
   );
 }
 
@@ -546,7 +546,11 @@ class _HomePageState extends State<HomePage> {
             Text('Project 1  •  ${titles[tab]}', style: const TextStyle(fontSize: 11, color: Color(0xffd7e3ff))),
           ])),
         ]),
-        actions: [if (desktop) const Padding(padding: EdgeInsets.only(right: 22), child: Center(child: Text('BUSINESS MANAGEMENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: Color(0xffd7e3ff), fontWeight: FontWeight.w700))))],
+        actions: [
+          IconButton(onPressed: PinGate.lockWorkspace, tooltip: 'Lock workspace',
+            icon: const Icon(Icons.lock_outline)),
+          if (desktop) const Padding(padding: EdgeInsets.only(right: 22), child: Center(child: Text('BUSINESS MANAGEMENT', style: TextStyle(fontSize: 10, letterSpacing: 1.1, color: Color(0xffd7e3ff), fontWeight: FontWeight.w700)))),
+        ],
       ),
       body: desktop
         ? Row(children: [
