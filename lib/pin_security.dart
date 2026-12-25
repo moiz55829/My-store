@@ -8,6 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 class PinGate extends StatefulWidget {
   final Widget child;
+  static final GlobalKey globalKey = GlobalKey();
+  static void lockWorkspace() =>
+      (globalKey.currentState as _PinGateState?)?._lockWorkspace();
+
   const PinGate({required this.child, super.key});
 
   @override
