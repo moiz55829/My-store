@@ -9,6 +9,7 @@ import 'invoice_printing.dart';
 import 'business_modules.dart';
 import 'advanced_modules.dart';
 import 'backup_module.dart';
+import 'pin_security.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -443,7 +444,7 @@ class MyStoreApp extends StatelessWidget {
             ? FontWeight.w800 : FontWeight.w500)),
       ),
     ),
-    home: const HomePage(),
+    home: const PinGate(child: HomePage()),
   );
 }
 
