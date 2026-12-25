@@ -18,6 +18,7 @@ dependencies:
   shared_preferences: ^2.3.2
   file_picker: ^8.1.7
   syncfusion_flutter_pdf: ^28.2.12
+  cryptography: ^2.7.0
 
 dev_dependencies:
   flutter_test:
