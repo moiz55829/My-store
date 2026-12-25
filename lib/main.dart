@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
@@ -711,6 +712,107 @@ class _ItemsPageState extends State<ItemsPage> {
     return result;
   }
 
+  List<String> _splitCsvLine(String line) {
+    final cells = <String>[];
+    final value = StringBuffer();
+    var quoted = false;
+    for (var i = 0; i < line.length; i++) {
+      final ch = line[i];
+      if (ch == '"') {
+        if (quoted && i + 1 < line.length && line[i + 1] == '"') {
+          value.write('"');
+          i++;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (ch == ',' && !quoted) {
+        cells.add(value.toString().trim());
+        value.clear();
+      } else {
+        value.write(ch);
+      }
+    }
+    cells.add(value.toString().trim());
+    return cells;
+  }
+
+  Future<void> importCsv() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['csv'], withData: true);
+      if (picked == null || picked.files.isEmpty) return;
+      final bytes = picked.files.single.bytes;
+      if (bytes == null) throw Exception('CSV file read nahi ho saki.');
+      final lines = const LineSplitter().convert(utf8.decode(bytes, allowMalformed: true));
+      if (lines.length < 2) throw Exception('CSV mein header aur item rows honi chahiye.');
+      final headers = _splitCsvLine(lines.first.replaceFirst('\uFEFF', '')).map((e) => e.toLowerCase()).toList();
+      int col(List<String> names) => headers.indexWhere(names.contains);
+      final nameCol = col(['item name', 'item', 'name', 'product']);
+      final codeCol = col(['sku', 'code', 'barcode', 'item code']);
+      final rateCol = col(['selling rate', 'sale rate', 'rate', 'price']);
+      final stockCol = col(['quantity', 'qty', 'stock', 'opening stock']);
+      if (nameCol < 0 || rateCol < 0) {
+        throw Exception('CSV headers mein Item Name aur Selling Rate lazmi hain.');
+      }
+      final parsed = <Map<String, Object?>>[];
+      for (final line in lines.skip(1)) {
+        if (line.trim().isEmpty) continue;
+        final cells = _splitCsvLine(line);
+        String cell(int index) => index >= 0 && index < cells.length ? cells[index].trim() : '';
+        final itemName = cell(nameCol);
+        final rateValue = double.tryParse(cell(rateCol).replaceAll(',', '').replaceAll('Rs.', '').replaceAll('Rs', '').trim());
+        final stockValue = double.tryParse(cell(stockCol).replaceAll(',', '').trim()) ?? 0;
+        if (itemName.isEmpty || rateValue == null || !rateValue.isFinite || rateValue < 0 || !stockValue.isFinite) continue;
+        parsed.add({'name': itemName, 'code': cell(codeCol), 'rate': rateValue, 'stock': stockValue});
+      }
+      if (!mounted) return;
+      if (parsed.isEmpty) throw Exception('CSV se valid items nahi milay.');
+      final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: Text('CSV import preview (${parsed.length} items)'),
+        content: SizedBox(width: 560, height: 360, child: Column(children: [
+          const Text('Import se pehle item names, codes, rates aur stock check karein.'),
+          const SizedBox(height: 8),
+          Expanded(child: ListView.builder(itemCount: parsed.length, itemBuilder: (_, i) {
+            final item = parsed[i];
+            return ListTile(dense: true, title: Text('${item['name']}'),
+              subtitle: Text('Code: ${(item['code'] as String).isEmpty ? 'Auto' : item['code']} • Stock: ${item['stock']}'),
+              trailing: Text('Rs ${item['rate']}'));
+          })),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Import items')),
+        ],
+      ));
+      if (accepted != true) return;
+      var added = 0;
+      var skipped = 0;
+      for (final item in parsed) {
+        try {
+          final itemName = item['name'] as String;
+          final itemCode = (item['code'] as String).trim();
+          final sameName = await StoreDb.instance.db.query('items',
+            where: 'lower(name)=?', whereArgs: [itemName.toLowerCase()], limit: 1);
+          final sameCode = itemCode.isEmpty ? <Map<String, Object?>>[] :
+            await StoreDb.instance.db.query('items', where: 'upper(code)=?',
+              whereArgs: [itemCode.toUpperCase()], limit: 1);
+          if (sameName.isNotEmpty || sameCode.isNotEmpty) { skipped++; continue; }
+          await StoreDb.instance.addItem(itemName, item['rate'] as double,
+            item['stock'] as double, code: itemCode);
+          added++;
+        } catch (_) { skipped++; }
+      }
+      if (!mounted) return;
+      setState(() {});
+      widget.onChanged();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('CSV import complete: $added added, $skipped skipped.')));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('CSV import failed: $e')));
+    }
+  }
+
   Future<void> importPdf() async {
     try {
       final picked = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['pdf'], withData: true);
@@ -829,6 +931,11 @@ class _ItemsPageState extends State<ItemsPage> {
           TextField(controller: stock, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Opening stock')),
           const SizedBox(height: 8),
           SizedBox(width: double.infinity, child: FilledButton.icon(onPressed: add, icon: const Icon(Icons.add), label: const Text('Add item'))),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton.icon(onPressed: importCsv, icon: const Icon(Icons.table_view), label: const Text('Import CSV')),
+            OutlinedButton.icon(onPressed: importPdf, icon: const Icon(Icons.picture_as_pdf_outlined), label: const Text('Import PDF')),
+          ]),
         ]))),
         const SizedBox(height: 12),
         TextField(controller: search, onChanged: (_) => setState(() {}),
